@@ -4,10 +4,10 @@
 
 | Language | Markdown | HTML |
 |---|---|---|
-| 日本語 | [README.ja.md](README.ja.md) | [README.ja.html](README.ja.html) |
-| English | [README.en.md](README.en.md) | [README.en.html](README.en.html) |
-| 中文 | [README.zh.md](README.zh.md) | [README.zh.html](README.zh.html) |
-| 한국어 | [README.ko.md](README.ko.md) | [README.ko.html](README.ko.html) |
+| 日本語 | [README.ja.md](README.ja.md) | 
+| English | [README.en.md](README.en.md) |
+| 中文 | [README.zh.md](README.zh.md) | 
+| 한국어 | [README.ko.md](README.ko.md) | 
 
 ---
 ASTRAL DESTROYER © danmaku shooter — single-file HTML5 game. No server required.
