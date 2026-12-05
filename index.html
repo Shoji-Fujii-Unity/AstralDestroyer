@@ -1,0 +1,2033 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>ASTRAL DESTROYER - NEON DANMAKU</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600;700;800;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+<style>
+  html,body{margin:0;height:100%;background:radial-gradient(ellipse at 50% 35%,#0a1029 0%,#03040c 65%,#010104 100%);
+    overflow:hidden;font-family:'Rajdhani','Segoe UI','Hiragino Sans','Noto Sans JP',sans-serif;
+    -webkit-user-select:none;user-select:none;touch-action:none}
+  body::before{content:'';position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(circle at 20% 25%,rgba(56,189,248,.07),transparent 45%),
+               radial-gradient(circle at 80% 70%,rgba(232,121,249,.07),transparent 45%)}
+  #wrap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+  canvas{display:block;background:#040512;
+    box-shadow:0 0 80px rgba(50,145,255,.34),0 0 28px rgba(210,85,255,.24),inset 0 0 24px rgba(80,180,255,.12);
+    border:1px solid rgba(120,195,255,.36);border-radius:12px}
+  .btn{position:absolute;top:10px;width:36px;height:36px;border-radius:50%;
+    border:1px solid rgba(135,205,255,.45);
+    background:linear-gradient(145deg,rgba(16,28,64,.82),rgba(6,10,28,.86));color:#e2f2ff;
+    font:600 12px 'Orbitron','Segoe UI',sans-serif;line-height:34px;text-align:center;z-index:10;cursor:pointer;
+    display:grid;place-items:center;padding:0;
+    box-shadow:0 2px 10px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.16);
+    backdrop-filter:blur(10px);transition:transform .12s,box-shadow .18s,border-color .18s}
+  .btn:hover{border-color:rgba(165,235,255,.95);box-shadow:0 0 16px rgba(80,195,255,.55)}
+  .btn:active{transform:scale(.9)}
+  .btn svg{width:17px;height:17px;stroke-width:2}
+  .icon-fallback{font:700 17px 'Segoe UI',sans-serif}
+  body.icons-ready .icon-fallback{display:none}
+  #btnSound{right:10px}
+  #btnLang{right:52px;width:auto;padding:0 11px;border-radius:18px;font-size:11px;font-weight:700;letter-spacing:.6px}
+  #btnPause{right:106px}
+  #bombBtn{position:absolute;right:16px;bottom:20px;width:80px;height:80px;border-radius:50%;
+    border:2px solid rgba(255,215,130,.95);
+    background:radial-gradient(circle at 35% 28%,#fff6d6 0%,#ffb74d 42%,#f4511e 82%,#871900 100%);
+    color:#2b0d00;font:800 22px 'Orbitron','Segoe UI',sans-serif;z-index:10;display:none;cursor:pointer;
+    box-shadow:0 0 28px rgba(255,140,45,.72),0 0 8px rgba(255,230,150,.8),inset 0 2px 10px rgba(255,255,240,.65);
+    align-items:center;justify-content:center;flex-direction:column;gap:1px;line-height:1;
+    transition:transform .1s,opacity .2s,filter .2s;animation:bombPulse 1.8s ease-in-out infinite}
+  #bombBtn.empty{opacity:.38;filter:grayscale(.7);animation:none;cursor:default}
+  #bombBtn .bomb-label{font:700 9px 'Orbitron','Rajdhani',sans-serif;letter-spacing:1.5px;opacity:.88}
+  #bombBtn strong{font:900 25px 'Orbitron','Segoe UI',sans-serif;text-shadow:0 1px 0 rgba(255,255,255,.5)}
+  #bombBtn:active{transform:scale(.88)}
+  @keyframes bombPulse{
+    0%,100%{box-shadow:0 0 22px rgba(255,135,45,.62),inset 0 2px 10px rgba(255,255,240,.6)}
+    50%{box-shadow:0 0 36px rgba(255,175,70,.92),0 0 14px rgba(255,240,180,.75),inset 0 2px 14px rgba(255,255,240,.85)}
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game"></canvas>
+  <button class="btn" id="btnPause" type="button" aria-label="Pause"></button>
+  <button class="btn" id="btnLang" type="button" aria-label="Language">JA</button>
+  <button class="btn" id="btnSound" type="button" aria-label="Sound on"></button>
+  <button id="bombBtn" type="button" aria-label="Use bomb"><span class="bomb-label">NOVA</span><strong id="bombCount">2</strong></button>
+</div>
+<script>
+'use strict';
+/* ================== 基本設定 & HiDPI / ブルーム初期化 ================== */
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d',{alpha:false});
+const W=450,H=800;
+const DPR=Math.min(window.devicePixelRatio||1,2);
+canvas.width=W*DPR;canvas.height=H*DPR;
+ctx.setTransform(DPR,0,0,DPR,0,0);
+
+// ポストプロセス用オフスクリーン・ブルームレイヤ
+const bCanvas=document.createElement('canvas');
+const BW=150,BH=266;
+bCanvas.width=BW;bCanvas.height=BH;
+const bCtx=bCanvas.getContext('2d');
+const supportsFilter=typeof bCtx.filter==='string';
+
+function resize(){
+  const s=Math.min(innerWidth/W,innerHeight/H);
+  canvas.style.width=(W*s)+'px';canvas.style.height=(H*s)+'px';
+  const wrap=document.getElementById('wrap');
+  wrap.style.width=(W*s)+'px';wrap.style.height=(H*s)+'px';
+}
+addEventListener('resize',resize);resize();
+document.addEventListener('contextmenu',e=>e.preventDefault());
+
+const store={
+  get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+};
+
+/* ================== 多言語 ================== */
+const LANGS=['ja','en','zh','ko'];
+let lang=store.get('dm_lang',(navigator.languages||[navigator.language||'en'])[0].slice(0,2));
+if(!LANGS.includes(lang))lang='en';
+const I18N={
+ ja:{tag:'極光の弾幕を切り裂け',start:'タップ / Enter で出撃',
+     how:['ドラッグ / マウス / WASD / パッド：移動（自動射撃）','NOVA BOMB：全弾浄化＋超重力ダメージ','Pアイテムでオプション展開・火力強化'],
+     score:'SCORE',wave:'WAVE',best:'HIGH RECORD',hiscore:'HI-SCORE',boss:'WARNING // ASTRAL CORE DETECTED',
+     over:'MISSION FAILED',record:'NEW RECORD!',scores:'TOP RANKING',retry:'タップ / Enter で再出撃',paused:'PAUSED — タップで再開',
+     pauseBtn:'一時停止',resumeBtn:'再開',soundOn:'サウンド オン',soundOff:'サウンド オフ',language:'言語切替',
+     engage:'ENGAGE',clear:'SECTOR CLEAR'},
+ en:{tag:'PIERCE THE NEON SINGULARITY',start:'TAP / Enter to Launch',
+     how:['Drag / Mouse / WASD / Gamepad: Move (auto-fire)','NOVA BOMB: vaporize bullets + heavy damage','P items deploy wing-drones & raise firepower'],
+     score:'SCORE',wave:'WAVE',best:'HIGH RECORD',hiscore:'HI-SCORE',boss:'WARNING // ASTRAL CORE DETECTED',
+     over:'MISSION FAILED',record:'NEW RECORD!',scores:'TOP RANKING',retry:'TAP / Enter to Retry',paused:'PAUSED — tap to resume',
+     pauseBtn:'Pause',resumeBtn:'Resume',soundOn:'Sound on',soundOff:'Sound off',language:'Change language',
+     engage:'ENGAGE',clear:'SECTOR CLEAR'},
+ zh:{tag:'撕裂极光霓虹弹幕',start:'点击 / Enter 出击',
+     how:['拖动 / 鼠标 / WASD / 手柄：移动（自动射击）','NOVA BOMB：净化弹幕＋超重伤害','P 道具展开僚机并提升火力'],
+     score:'SCORE',wave:'WAVE',best:'最高纪录',hiscore:'HI-SCORE',boss:'警告 // 侦测到星界核心',
+     over:'GAME OVER',record:'NEW RECORD!',scores:'最高分排行',retry:'点击 / Enter 重试',paused:'暂停 — 点击继续',
+     pauseBtn:'暂停',resumeBtn:'继续',soundOn:'声音开启',soundOff:'声音关闭',language:'切换语言',
+     engage:'ENGAGE',clear:'SECTOR CLEAR'},
+ ko:{tag:'극광의 네온 탄막을 가른다',start:'탭 / Enter로 출격',
+     how:['드래그 / 마우스 / WASD / 게임패드: 이동 (자동사격)','NOVA BOMB: 탄막 소거 + 초중량 대미지','P 아이템으로 옵션 전개 및 화력 강화'],
+     score:'SCORE',wave:'WAVE',best:'최고 기록',hiscore:'HI-SCORE',boss:'경고 // 아스트랄 코어 접근',
+     over:'GAME OVER',record:'NEW RECORD!',scores:'하이스코어 랭킹',retry:'탭 / Enter로 재출격',paused:'일시정지 — 탭하여 계속',
+     pauseBtn:'일시정지',resumeBtn:'재개',soundOn:'소리 켜짐',soundOff:'소리 꺼짐',language:'언어 변경',
+     engage:'ENGAGE',clear:'SECTOR CLEAR'}
+};
+const T=k=>I18N[lang][k];
+
+/* ================== スタジオ品質 Web Audio シンセサイザ & BGM ================== */
+let soundOn=store.get('dm_sound',true);
+let AC=null,masterGain=null,masterLP=null,fxBus=null,bgmBus=null,duckGain=null,echoIn=null,revSend=null,analyser=null;
+let freqData=new Uint8Array(32),audioEnergy=0,audioBass=0;
+let noiseBuf=null;
+
+function initAudio(){
+  if(AC){
+    if(AC.state==='suspended')AC.resume();
+    syncAudioState();
+    return;
+  }
+  try{
+    AC=new (window.AudioContext||window.webkitAudioContext)();
+    // マスターコンプレッサ / リミッタ
+    const comp=AC.createDynamicsCompressor();
+    comp.threshold.value=-12;comp.knee.value=14;comp.ratio.value=8;
+    comp.attack.value=.002;comp.release.value=.16;
+
+    // ポーズ中ローパス演出フィルタ
+    masterLP=AC.createBiquadFilter();
+    masterLP.type='lowpass';masterLP.frequency.value=20000;masterLP.Q.value=.7;
+
+    masterGain=AC.createGain();
+    masterGain.gain.value=soundOn?.86:.0001;
+
+    analyser=AC.createAnalyser();
+    analyser.fftSize=64;analyser.smoothingTimeConstant=.78;
+    freqData=new Uint8Array(analyser.frequencyBinCount);
+
+    masterGain.connect(masterLP);
+    masterLP.connect(comp);
+    comp.connect(analyser);
+    analyser.connect(AC.destination);
+
+    // 効果音バス & BGMバス（サイドチェインダッキング対応）
+    fxBus=AC.createGain();fxBus.gain.value=.92;fxBus.connect(masterGain);
+    bgmBus=AC.createGain();bgmBus.gain.value=.78;bgmBus.connect(masterGain);
+    duckGain=AC.createGain();duckGain.gain.value=1;duckGain.connect(bgmBus);
+
+    // ステレオ・ピンポンディレイバス
+    echoIn=AC.createGain();echoIn.gain.value=1;
+    const dL=AC.createDelay(.6),dR=AC.createDelay(.6);
+    dL.delayTime.value=.19;dR.delayTime.value=.285;
+    const fbL=AC.createGain();fbL.gain.value=.28;
+    const eLP=AC.createBiquadFilter();eLP.type='lowpass';eLP.frequency.value=3200;
+    const eHP=AC.createBiquadFilter();eHP.type='highpass';eHP.frequency.value=260;
+    const eWet=AC.createGain();eWet.gain.value=.24;
+    echoIn.connect(eHP);eHP.connect(dL);
+    dL.connect(dR);dR.connect(eLP);eLP.connect(fbL);fbL.connect(dL);
+    if(AC.createStereoPanner){
+      const pL=AC.createStereoPanner(),pR=AC.createStereoPanner();
+      pL.pan.value=-.65;pR.pan.value=.65;
+      dL.connect(pL);pL.connect(eWet);
+      dR.connect(pR);pR.connect(eWet);
+    }else{
+      dL.connect(eWet);dR.connect(eWet);
+    }
+    eWet.connect(masterGain);
+
+    // アルゴリズム生成ステレオ・コンボリューションリバーブ（宇宙空間の残響）
+    revSend=AC.createGain();revSend.gain.value=1;
+    const revLen=Math.floor(AC.sampleRate*1.55);
+    const revBuf=AC.createBuffer(2,revLen,AC.sampleRate);
+    for(let ch=0;ch<2;ch++){
+      const data=revBuf.getChannelData(ch);
+      for(let i=0;i<revLen;i++){
+        const env=Math.pow(1-i/revLen,2.6);
+        data[i]=(Math.random()*2-1)*env*(i<600?i/600:1);
+      }
+    }
+    const conv=AC.createConvolver();conv.buffer=revBuf;
+    const revHP=AC.createBiquadFilter();revHP.type='highpass';revHP.frequency.value=280;
+    const revWet=AC.createGain();revWet.gain.value=.26;
+    revSend.connect(revHP);revHP.connect(conv);conv.connect(revWet);revWet.connect(masterGain);
+  }catch(e){}
+}
+
+function syncAudioState(){
+  if(!AC||!masterGain||!masterLP)return;
+  const now=AC.currentTime;
+  masterGain.gain.cancelScheduledValues(now);
+  masterGain.gain.setTargetAtTime(soundOn?.86:.0001,now,.04);
+  const targetLP=(state==='paused')?620:20000;
+  masterLP.frequency.cancelScheduledValues(now);
+  masterLP.frequency.setTargetAtTime(targetLP,now,.06);
+}
+
+function getNoise(){
+  if(noiseBuf)return noiseBuf;
+  noiseBuf=AC.createBuffer(1,AC.sampleRate*1.5,AC.sampleRate);
+  const d=noiseBuf.getChannelData(0);
+  for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  return noiseBuf;
+}
+
+function routeOut(node,bus,panVal,sendEcho,sendRev){
+  let last=node;
+  if(panVal&&AC.createStereoPanner){
+    const p=AC.createStereoPanner();
+    p.pan.value=Math.max(-.85,Math.min(.85,panVal));
+    last.connect(p);last=p;
+  }
+  last.connect(bus||fxBus);
+  if(sendEcho&&echoIn)last.connect(echoIn);
+  if(sendRev&&revSend){
+    if(typeof sendRev==='number'){
+      const rg=AC.createGain();rg.gain.value=sendRev;
+      last.connect(rg);rg.connect(revSend);
+    }else last.connect(revSend);
+  }
+}
+
+// 汎用ポリフォニック・シンセボイス（デチューン2オシレータ＆フィルタエンベロープ対応）
+function synthVoice(o){
+  if(!soundOn||!AC)return;
+  const t=AC.currentTime+(o.delay||0);
+  const dur=o.dur||.15,atk=o.atk||.004,vol=o.vol||.1;
+  const f0=Math.max(20,o.f0||440),f1=Math.max(20,o.f1||f0);
+
+  const g=AC.createGain();
+  g.gain.setValueAtTime(.0001,t);
+  g.gain.linearRampToValueAtTime(vol,t+atk);
+  if(o.hold){
+    g.gain.setValueAtTime(vol*.82,t+atk+o.hold);
+    g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  }else{
+    g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  }
+
+  let dest=g;
+  if(o.cutoff){
+    const flt=AC.createBiquadFilter();
+    flt.type=o.ftype||'lowpass';
+    flt.Q.value=o.q||1;
+    flt.frequency.setValueAtTime(Math.max(40,o.cutoff),t);
+    if(o.cEnd)flt.frequency.exponentialRampToValueAtTime(Math.max(40,o.cEnd),t+dur);
+    flt.connect(g);dest=flt;
+  }
+
+  const detunes=o.detune?[-o.detune,o.detune]:[0];
+  const oscGain=detunes.length>1?.62:1;
+  for(const dt of detunes){
+    const osc=AC.createOscillator();
+    osc.type=o.type||'sawtooth';
+    osc.detune.setValueAtTime(dt,t);
+    osc.frequency.setValueAtTime(f0,t);
+    if(f1!==f0)osc.frequency.exponentialRampToValueAtTime(f1,t+dur);
+    if(oscGain<1){
+      const og=AC.createGain();og.gain.value=oscGain;
+      osc.connect(og);og.connect(dest);
+    }else osc.connect(dest);
+    osc.start(t);osc.stop(t+dur+.05);
+  }
+  routeOut(g,o.bus||fxBus,o.pan||0,o.echo,o.rev);
+}
+
+function noiseBurst(o){
+  if(!soundOn||!AC)return;
+  const t=AC.currentTime+(o.delay||0),dur=Math.min(1.0,o.dur||.1);
+  const s=AC.createBufferSource();s.buffer=getNoise();
+  const flt=AC.createBiquadFilter();
+  flt.type=o.ftype||'bandpass';
+  flt.Q.value=o.q||1;
+  flt.frequency.setValueAtTime(Math.max(40,o.f0||2000),t);
+  if(o.f1)flt.frequency.exponentialRampToValueAtTime(Math.max(40,o.f1),t+dur);
+  const g=AC.createGain();
+  g.gain.setValueAtTime(.0001,t);
+  g.gain.linearRampToValueAtTime(o.vol||.1,t+(o.atk||.002));
+  g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  s.connect(flt);flt.connect(g);
+  routeOut(g,o.bus||fxBus,o.pan||0,o.echo,o.rev);
+  s.start(t,Math.random()*.35,dur+.05);
+}
+
+const xPan=x=>((x==null?W*.5:x)/W-.5)*1.4;
+
+/* --- 空間定位付きリッチ効果音 (SFX) --- */
+let lastGrazeSnd=0,lastHitSnd=0,grazeChain=0,grazeResetT=0;
+
+const sShoot=(pwr)=>{
+  if(!soundOn||!AC)return;
+  const jit=.97+Math.random()*.06;
+  synthVoice({f0:1320*jit,f1:540*jit,dur:.044,vol:.022,type:'triangle',cutoff:3600});
+  if(pwr>=3)synthVoice({f0:2100*jit,f1:980*jit,dur:.032,vol:.011,type:'sine',pan:(Math.random()-.5)*.4});
+};
+const sHit=(x,hpRatio)=>{
+  if(!AC)return;
+  const now=AC.currentTime;if(now-lastHitSnd<.028)return;lastHitSnd=now;
+  const p=xPan(x),pitch=360+(1-Math.min(1,hpRatio||.5))*280;
+  noiseBurst({dur:.038,vol:.065,f0:5400,f1:1400,ftype:'bandpass',q:1.8,pan:p});
+  synthVoice({f0:pitch,f1:pitch*.45,dur:.034,vol:.032,type:'triangle',pan:p});
+};
+const sGraze=(x)=>{
+  if(!AC)return;
+  const now=AC.currentTime;if(now-lastGrazeSnd<.04)return;lastGrazeSnd=now;
+  const p=xPan(x),fBase=1950+Math.min(1500,grazeChain*55);
+  synthVoice({f0:fBase,f1:fBase*1.45,dur:.055,vol:.042,type:'sine',pan:p,echo:true,rev:.3});
+  noiseBurst({dur:.024,vol:.028,f0:9000,f1:5500,ftype:'highpass',pan:p});
+};
+const sBoom=(x,scale)=>{
+  const p=xPan(x),k=Math.min(1.5,Math.max(.7,scale||1));
+  // サブベース衝撃＋クランチノイズ＋プラズマ散乱
+  synthVoice({f0:155,f1:30,dur:.38*k,vol:.24*k,type:'sine',pan:p*.5});
+  synthVoice({f0:210,f1:38,dur:.32*k,vol:.18*k,type:'sawtooth',cutoff:680,cEnd:90,q:2.5,pan:p});
+  noiseBurst({dur:.38*k,vol:.32*k,f0:3200,f1:110,ftype:'lowpass',q:1.4,pan:p,rev:.28});
+};
+const sBossBoom=(x)=>{
+  const p=xPan(x);
+  if(duckGain&&AC){
+    const now=AC.currentTime;
+    duckGain.gain.cancelScheduledValues(now);
+    duckGain.gain.setValueAtTime(.25,now);
+    duckGain.gain.exponentialRampToValueAtTime(1,now+1.1);
+  }
+  for(let i=0;i<6;i++){
+    const d=i*.13,pan=p+(i%2?-.35:.35);
+    noiseBurst({delay:d,dur:.48,vol:.38-i*.04,f0:3600,f1:85,ftype:'lowpass',pan,echo:true,rev:.45});
+    synthVoice({delay:d,f0:210-i*16,f1:28,dur:.44,vol:.22,type:'sawtooth',cutoff:900,cEnd:80,pan});
+  }
+  // 勝利のコズミック・コードきらめき
+  [523.25,659.25,783.99,1046.5,1318.5].forEach((f,i)=>{
+    synthVoice({delay:.32+i*.07,f0:f,f1:f,dur:.65,vol:.065,type:'triangle',detune:8,echo:true,rev:.65,pan:(i-2)*.25});
+  });
+};
+const sItem=(k,x)=>{
+  const p=xPan(x);
+  const notes=k==='B'?[587.33,880,1174.66,1760]:[659.25,987.77,1318.5,1975.5];
+  notes.forEach((f,i)=>{
+    synthVoice({delay:i*.048,f0:f,f1:f,dur:.14,vol:.085,type:i===3?'triangle':'sine',detune:6,pan:p,echo:true,rev:.35});
+  });
+};
+const sPlayerHit=()=>{
+  if(duckGain&&AC){
+    const now=AC.currentTime;
+    duckGain.gain.cancelScheduledValues(now);
+    duckGain.gain.setValueAtTime(.2,now);
+    duckGain.gain.exponentialRampToValueAtTime(1,now+.7);
+  }
+  noiseBurst({dur:.58,vol:.44,f0:3400,f1:70,ftype:'lowpass',rev:.45});
+  synthVoice({f0:580,f1:42,dur:.58,vol:.26,type:'sawtooth',detune:14,cutoff:1400,cEnd:100});
+  synthVoice({delay:.03,f0:180,f1:30,dur:.55,vol:.28,type:'sine'});
+};
+const sBomb=()=>{
+  if(duckGain&&AC){
+    const now=AC.currentTime;
+    duckGain.gain.cancelScheduledValues(now);
+    duckGain.gain.setValueAtTime(.18,now);
+    duckGain.gain.exponentialRampToValueAtTime(1,now+1.0);
+  }
+  // 重力収縮チャープ → 超新星バースト → 神聖コード
+  synthVoice({f0:920,f1:110,dur:.16,vol:.2,type:'sine',echo:true});
+  synthVoice({delay:.12,f0:130,f1:26,dur:.95,vol:.36,type:'sine',rev:.4});
+  synthVoice({delay:.12,f0:260,f1:42,dur:.88,vol:.24,type:'sawtooth',detune:12,cutoff:1800,cEnd:90,echo:true,rev:.5});
+  noiseBurst({delay:.12,dur:.95,vol:.52,f0:4800,f1:75,ftype:'lowpass',q:1.6,echo:true,rev:.55});
+  [440,659.25,880,1318.5].forEach((f,i)=>{
+    synthVoice({delay:.16+i*.03,f0:f,f1:f*1.01,dur:.75,vol:.065,type:'sawtooth',detune:10,cutoff:3200,echo:true,rev:.6,pan:(i-1.5)*.35});
+  });
+};
+const sWarn=()=>{
+  for(let i=0;i<3;i++){
+    const d=i*.36;
+    synthVoice({delay:d,f0:460,f1:740,dur:.17,vol:.13,type:'sawtooth',detune:8,cutoff:2200,echo:true,rev:.35});
+    synthVoice({delay:d+.17,f0:740,f1:440,dur:.17,vol:.11,type:'sawtooth',detune:8,cutoff:1800,echo:true,rev:.35});
+    synthVoice({delay:d,f0:110,f1:65,dur:.22,vol:.16,type:'triangle'});
+  }
+};
+const sPhase=()=>{
+  synthVoice({f0:196,f1:980,dur:.42,vol:.16,type:'sawtooth',detune:12,cutoff:2800,echo:true,rev:.5});
+  synthVoice({delay:.05,f0:294,f1:1470,dur:.42,vol:.12,type:'triangle',echo:true,rev:.5});
+  noiseBurst({dur:.4,vol:.26,f0:3800,f1:400,ftype:'bandpass',echo:true,rev:.4});
+};
+const sStart=()=>{
+  [523.25,659.25,783.99,1046.5,1567.98].forEach((f,i)=>{
+    synthVoice({delay:i*.055,f0:f,f1:f,dur:.22,vol:.09,type:'triangle',detune:7,echo:true,rev:.45,pan:(i-2)*.2});
+  });
+};
+const sWave=()=>{
+  [587.33,880,1174.66].forEach((f,i)=>{
+    synthVoice({delay:i*.06,f0:f,f1:f,dur:.16,vol:.055,type:'sine',echo:true,rev:.35});
+  });
+};
+const sGameOver=()=>{
+  [440,392,349.23,329.63,220].forEach((f,i)=>{
+    synthVoice({delay:i*.11,f0:f,f1:f*.98,dur:.45,vol:.085,type:'sawtooth',detune:9,cutoff:1200,cEnd:300,echo:true,rev:.6});
+  });
+};
+
+/* --- ドラム＆16ステップ・マルチシーンBGMシーケンサ --- */
+function playKick(d,punch,fStart){
+  if(!soundOn||!AC)return;
+  const t=AC.currentTime+d;
+  // サイドチェイン・パンプ演出
+  if(duckGain){
+    duckGain.gain.setValueAtTime(.46,t);
+    duckGain.gain.exponentialRampToValueAtTime(1,t+.135);
+  }
+  const o=AC.createOscillator(),g=AC.createGain();
+  o.type='sine';
+  o.frequency.setValueAtTime(fStart||155,t);
+  o.frequency.exponentialRampToValueAtTime(40,t+.085);
+  o.frequency.exponentialRampToValueAtTime(28,t+.14);
+  g.gain.setValueAtTime(.0001,t);
+  g.gain.linearRampToValueAtTime(punch||.22,t+.003);
+  g.gain.exponentialRampToValueAtTime(.0001,t+.15);
+  o.connect(g);g.connect(bgmBus);
+  o.start(t);o.stop(t+.17);
+  // アタッククリック
+  noiseBurst({delay:d,dur:.016,vol:.045,f0:3500,f1:800,ftype:'lowpass',bus:bgmBus});
+}
+function playSnare(d,vol){
+  if(!soundOn||!AC)return;
+  synthVoice({delay:d,f0:220,f1:115,dur:.085,vol:(vol||.11)*.75,type:'triangle',bus:bgmBus});
+  noiseBurst({delay:d,dur:.13,vol:vol||.11,f0:2900,f1:750,ftype:'bandpass',q:1.1,bus:bgmBus,rev:.24});
+}
+function playHat(d,open,vol){
+  if(!soundOn||!AC)return;
+  noiseBurst({delay:d,dur:open?.115:.03,vol:vol||(open?.046:.028),f0:9800,f1:6800,ftype:'highpass',bus:bgmBus,pan:open?.22:-.18});
+}
+
+const midi=n=>440*Math.pow(2,(n-69)/12);
+
+// 8小節コード進行
+// タイトル: Am9 - Fmaj7 - Cmaj9 - G6 - Dm9 - Fmaj7 - Esus4 - E7
+const CHORDS_TITLE=[
+  [45,52,57,60,64],[41,48,53,57,60],[48,55,60,64,67],[43,50,55,59,62],
+  [50,57,60,65,69],[41,48,53,57,64],[40,47,52,57,64],[40,47,52,56,62]
+];
+// 通常ステージ: Am - F - C - G | Dm - F - G - E7
+const CHORDS_NORM=[
+  [45,48,52,57],[41,45,48,53],[48,52,55,60],[43,47,50,55],
+  [50,53,57,62],[41,45,48,53],[43,47,50,55],[40,44,47,52]
+];
+// ボス戦: Dm - Bb - Gm - A7 | Dm - C - Bb - A7
+const CHORDS_BOSS=[
+  [50,53,57,62],[46,50,53,58],[43,46,50,55],[45,49,52,57],
+  [50,53,57,62],[48,52,55,60],[46,50,53,58],[45,49,55,61]
+];
+const ARP16=[0,1,2,3, 2,1,3,2, 0,2,3,1, 2,3,1,2];
+
+// 16ステップ×8小節（128ステップ）のメロディ（0は休符、-1はタイ持続表現用スキップ）
+// 8分音符ベース配列(64要素)を16分グリッドで表現力豊かに再生
+const MEL_STAGE_A=[
+  69,0,72,74, 76,0,79,0,  76,0,74,72, 74,0,0,0,
+  69,0,72,74, 76,0,81,0,  79,0,76,74, 72,0,0,0,
+  74,0,76,77, 81,0,79,0,  77,0,76,74, 76,0,72,0,
+  71,0,74,76, 79,0,77,74, 76,0,0,0,   68,0,71,74
+];
+const MEL_STAGE_B=[
+  81,0,79,76, 81,0,84,0,  83,0,81,79, 76,0,72,0,
+  77,0,76,72, 77,0,81,0,  79,0,76,74, 79,0,0,0,
+  81,0,83,84, 86,0,84,81, 84,0,81,79, 77,0,76,0,
+  74,0,77,79, 83,0,81,79, 80,0,76,74, 76,0,0,0
+];
+const MEL_BOSS=[
+  74,0,74,77, 74,0,81,79, 77,76,74,73, 74,0,69,0,
+  70,0,70,74, 70,0,79,77, 76,74,72,70, 74,0,0,0,
+  67,0,70,74, 79,0,77,74, 73,0,76,79,  81,0,85,0,
+  86,0,84,81, 79,77,76,74,73,0,76,81,  85,0,81,76
+];
+
+let mStep=0,mNext=0,lastMusicScene='';
+
+function musicTick(){
+  if(!AC)return;
+  if(analyser&&soundOn&&state!=='paused'){
+    analyser.getByteFrequencyData(freqData);
+    let sum=0,bass=0;
+    for(let i=0;i<freqData.length;i++){
+      sum+=freqData[i];
+      if(i<5)bass+=freqData[i];
+    }
+    audioEnergy+=(sum/(freqData.length*255)-audioEnergy)*.25;
+    audioBass+=(bass/(5*255)-audioBass)*.35;
+  }else{
+    audioEnergy*=.9;audioBass*=.9;
+  }
+  if(!soundOn||state==='paused')return;
+
+  const isBoss=(state==='play'&&boss!==null);
+  const bossP2=(isBoss&&boss.phase===2);
+  const scene=state==='title'?'title':(state==='gameover'?'over':(isBoss?'boss':'stage'));
+  if(scene!==lastMusicScene){
+    if(scene==='boss'||scene==='stage')mStep=0;
+    lastMusicScene=scene;
+  }
+
+  const bpm=scene==='title'?108:(scene==='over'?92:(isBoss?(bossP2?160:152):Math.min(144,137+Math.floor(wave/3))));
+  const stepDur=60/bpm/4; // 16分音符グリッド
+  if(mNext<AC.currentTime||mNext>AC.currentTime+.5)mNext=AC.currentTime+.04;
+
+  while(mNext<AC.currentTime+.14){
+    const d=Math.max(0,mNext-AC.currentTime);
+    const s16=mStep&15;
+    const bar=(mStep>>4)&7;
+    const section=((mStep>>4)&8)?1:0;
+
+    if(scene==='title'){
+      const ch=CHORDS_TITLE[bar];
+      // 深宇宙ウォームパッド（小節頭）
+      if(s16===0){
+        synthVoice({delay:d,f0:midi(ch[0]-12),dur:stepDur*15,atk:.12,vol:.085,type:'sine',cutoff:480,bus:bgmBus,rev:.45});
+        for(let k=1;k<=3;k++){
+          synthVoice({delay:d,f0:midi(ch[k]),dur:stepDur*15,atk:.22,vol:.028,type:'sawtooth',detune:11,cutoff:1050,bus:bgmBus,rev:.65,pan:(k-2)*.35});
+        }
+      }
+      // 幻想的なクリスタルベル・アルペジオ
+      if(s16%2===0){
+        const idx=(s16>>1)%ch.length;
+        const note=ch[idx]+12+(((s16>>1)===5)?12:0);
+        synthVoice({delay:d,f0:midi(note),dur:.34,atk:.005,vol:.032,type:'sine',bus:bgmBus,echo:true,rev:.55,pan:((s16>>1)%2?-.4:.4)});
+        if(s16%4===0)synthVoice({delay:d,f0:midi(note+12),dur:.22,atk:.004,vol:.012,type:'triangle',bus:bgmBus,rev:.6,pan:((s16>>1)%2?.45:-.45)});
+      }
+      // ジェントルなパルス鼓動
+      if(s16===0||s16===10)playKick(d,.085,105);
+      if(s16%4===2)playHat(d,false,.014);
+    }else if(scene==='over'){
+      // ゲームオーバー時の静かな余韻パッド
+      const ch=CHORDS_TITLE[bar&3];
+      if(s16===0){
+        synthVoice({delay:d,f0:midi(ch[0]-12),dur:stepDur*15,atk:.25,vol:.05,type:'sine',cutoff:400,bus:bgmBus,rev:.7});
+        synthVoice({delay:d,f0:midi(ch[2]),dur:stepDur*15,atk:.3,vol:.02,type:'triangle',detune:8,cutoff:800,bus:bgmBus,rev:.75});
+      }
+      if(s16===0||s16===6||s16===12){
+        synthVoice({delay:d,f0:midi(ch[(s16/6)%4]+12),dur:.45,vol:.016,type:'sine',bus:bgmBus,echo:true,rev:.7});
+      }
+    }else{
+      // プレイ中（通常ステージ / ボス戦）
+      const ch=(isBoss?CHORDS_BOSS:CHORDS_NORM)[bar];
+      const isFill=(bar===7&&s16>=12);
+
+      // 1. ドラムトラック
+      if(s16%4===0)playKick(d,isBoss?.25:.22,isBoss?162:145);
+      else if(isBoss&&(s16===14||(bossP2&&s16===10)))playKick(d,.16,150);
+
+      if(s16===4||s16===12)playSnare(d,isBoss?.125:.105);
+      else if(isFill&&s16%2===1)playSnare(d,.08);
+
+      if(s16%4===2)playHat(d,true,isBoss?.052:.042);
+      else playHat(d,false,(s16%2===0)?.026:.018);
+
+      // 2. ローリング16分シンセベース（フィルタプラック）
+      const octUp=(s16%4===2||s16===15)?12:0;
+      const fifth=(isBoss&&s16===11)?7:0;
+      const bNote=ch[0]-12+octUp+fifth;
+      const bVol=(s16%4===0)?.115:((s16%2===0)?.088:.068);
+      synthVoice({
+        delay:d,f0:midi(bNote),dur:stepDur*.92,atk:.003,vol:bVol,
+        type:'sawtooth',detune:isBoss?7:4,
+        cutoff:isBoss?1750:1300,cEnd:isBoss?280:210,q:isBoss?4.2:3.0,
+        bus:duckGain
+      });
+
+      // 3. ステレオ16分アルペジエータ
+      const arpNote=ch[ARP16[s16]]+12+(bossP2&&(s16%4===3)?12:0);
+      synthVoice({
+        delay:d,f0:midi(arpNote),dur:stepDur*1.1,atk:.003,vol:isBoss?.026:.022,
+        type:isBoss?'sawtooth':'square',cutoff:isBoss?2600:2100,cEnd:700,
+        bus:duckGain,echo:s16%2===0,pan:(s16%2?-.42:.42)
+      });
+
+      // 4. コードパッド / スタブ
+      if(s16===0||(isBoss&&s16===8)){
+        const pDur=stepDur*(isBoss?7.5:15);
+        for(let k=1;k<=3;k++){
+          synthVoice({
+            delay:d,f0:midi(ch[k]),dur:pDur,atk:.025,vol:isBoss?.026:.022,
+            type:'sawtooth',detune:10,cutoff:isBoss?1500:1150,
+            bus:duckGain,rev:.45,pan:(k-2)*.3
+          });
+        }
+      }
+
+      // 5. リードメロディ（A/B展開＋ボスフェーズ2ハーモニー）
+      const melArr=isBoss?MEL_BOSS:(section?MEL_STAGE_B:MEL_STAGE_A);
+      const mIdx=((bar&3)*16)+s16;
+      const ld=melArr[mIdx];
+      if(ld>0&&(isBoss||wave>=1)){
+        // 次の休符でない音までの長さを少し伸ばして滑らかに歌わせる
+        let holdSteps=1;
+        while(holdSteps<4&&melArr[(mIdx+holdSteps)%64]===0)holdSteps++;
+        const lDur=stepDur*(.85+holdSteps*.55);
+        synthVoice({
+          delay:d,f0:midi(ld),dur:lDur,hold:stepDur*.35,atk:.006,
+          vol:isBoss?.044:.036,type:'sawtooth',detune:9,
+          cutoff:isBoss?3600:3000,cEnd:1200,q:1.6,
+          bus:duckGain,echo:true,rev:.38,pan:.08
+        });
+        if(bossP2){
+          synthVoice({
+            delay:d,f0:midi(ld+12),dur:lDur*.9,atk:.006,
+            vol:.022,type:'square',detune:6,cutoff:3200,
+            bus:duckGain,echo:true,rev:.45,pan:-.18
+          });
+        }
+      }
+    }
+    mStep++;mNext+=stepDur;
+  }
+}
+
+/* ================== ゲーム状態 ================== */
+let state='title';
+let score=0,dispScore=0,wave=0,lives=3,bombs=2,power=1;
+const savedScores=store.get('dm_scores_v1',[]);
+let highScores=Array.isArray(savedScores)
+  ?savedScores.filter(h=>h&&Number.isFinite(h.s)&&h.s>=0&&typeof h.d==='string').sort((a,b)=>b.s-a.s).slice(0,5)
+  :[];
+let isRecord=false,overT=0,titleT=0,grazeCount=0,grazeFlash=0;
+let shake=0,bombFlash=0,aberration=0,gridOff=0,bgHueShift=0;
+let banner={txt:'',sub:'',t:0,max:90,col:'#7df'};
+let bolts=[]; // ボム時の稲妻アーク演出
+const player={x:W/2,y:H-90,tx:W/2,ty:H-90,invuln:0,shotT:0,bank:0,trail:[],optAng:0};
+let eB=[],pB=[],enemies=[],items=[],parts=[],rings=[],pops=[],boss=null;
+let waveState='idle',pendingCount=0,spawnT=0,warnT=0,waveTimer=0,bossWarned=false;
+const keys={};
+let gamepadMoveX=0,gamepadMoveY=0,gamepadButtons=[];
+
+function showBanner(txt,sub,col,dur){
+  banner={txt,sub:sub||'',t:dur||85,max:dur||85,col:col||'#7df'};
+}
+
+function startGame(){
+  initAudio();sStart();
+  score=0;dispScore=0;wave=0;lives=3;bombs=2;power=1;isRecord=false;
+  grazeCount=0;grazeChain=0;grazeResetT=0;grazeFlash=0;
+  eB=[];pB=[];enemies=[];items=[];parts=[];rings=[];pops=[];bolts=[];boss=null;
+  player.x=player.tx=W/2;player.y=player.ty=H-90;
+  player.invuln=60;player.shotT=0;player.bank=0;player.trail=[];player.optAng=0;
+  waveState='clear';waveTimer=42;shake=0;bombFlash=0;aberration=0;
+  state='play';syncAudioState();syncUI();
+}
+function gameOver(){
+  state='gameover';overT=0;aberration=10;sBoom(player.x,1.4);sGameOver();
+  const d=new Date(),ds=d.getFullYear()+'-'+(''+(d.getMonth()+1)).padStart(2,'0')+'-'+(''+d.getDate()).padStart(2,'0');
+  highScores.push({s:score,d:ds});highScores.sort((a,b)=>b.s-a.s);highScores=highScores.slice(0,5);
+  isRecord=(highScores[0]&&highScores[0].s===score&&score>0);
+  store.set('dm_scores_v1',highScores);
+  syncUI();
+}
+
+/* ================== 弾・敵生成 ================== */
+const diff=()=>1+(wave-1)*.12;
+function eShot(x,y,vx,vy,color,r,shape){
+  const rad=r||5;
+  const sh=shape||(rad>=8?'big':'orb');
+  eB.push({x,y,vx,vy,r:rad,color:color||'#7df',shape:sh,grazed:false,t:0});
+}
+function ring(x,y,n,spd,color,off,shape){
+  for(let i=0;i<n;i++){
+    const a=(off||0)+i*Math.PI*2/n;
+    eShot(x,y,Math.cos(a)*spd,Math.sin(a)*spd,color,5,shape||'orb');
+  }
+}
+function aimed(x,y,spd,n,spread,color,r,shape){
+  const base=Math.atan2(player.y-y,player.x-x);
+  const sh=shape||((r&&r>=8)?'big':'needle');
+  for(let i=0;i<n;i++){
+    const a=base+(i-(n-1)/2)*(spread||.18);
+    eShot(x,y,Math.cos(a)*spd,Math.sin(a)*spd,color,r||5,sh);
+  }
+}
+function spawnFormation(){
+  const t=Math.random(),bx=60+Math.random()*(W-120),D=diff();
+  if(t<.3){ // グラント編隊
+    const n=3+Math.floor(Math.random()*3);
+    for(let i=0;i<n&&pendingCount>0;i++){
+      const hp=2+Math.floor(wave/5);
+      enemies.push({type:'grunt',x:Math.min(W-30,Math.max(30,bx+(i-(n-1)/2)*40)),y:-25-i*34,
+        r:14,hp,maxhp:hp,t:Math.random()*6,fireT:40+Math.random()*60,hitT:0});
+      pendingCount--;}
+  }else if(t<.5){ // スピナー
+    const hp=6+wave;
+    enemies.push({type:'orb',x:bx,y:-30,r:19,hp,maxhp:hp,t:Math.random()*6,fireT:70,
+      vx:(Math.random()<.5?-1:1)*(.8*D),hitT:0});pendingCount--;
+  }else if(t<.65){ // ラッシャー
+    for(let i=0;i<2&&pendingCount>0;i++){
+      const hp=3+Math.floor(wave/6);
+      enemies.push({type:'rush',x:i?40:W-40,y:-25,r:12,hp,maxhp:hp,t:0,
+        vx:(i?1.6:-1.6)*D,vy:3.4*D,fireT:1,hitT:0});pendingCount--;}
+  }else if(t<.8&&wave>=2){ // スナイパー：留まって高速狙い撃ち3連射
+    const hp=5+wave;
+    enemies.push({type:'sniper',x:bx,y:-25,r:15,hp,maxhp:hp,t:Math.random()*6,fireT:90,burst:0,bt:0,hitT:0});pendingCount--;
+  }else if(t<.9&&wave>=3){ // マイン：遅く降下、撃破時に環状爆発
+    const hp=4+Math.floor(wave/3);
+    enemies.push({type:'mine',x:bx,y:-25,r:16,hp,maxhp:hp,t:Math.random()*6,bx:bx,hitT:0});pendingCount--;
+  }else if(wave>=2){ // ウェイバー：ジグザグ降下しながら直進弾幕
+    const hp=5+wave;
+    enemies.push({type:'waver',x:bx,y:-25,r:14,hp,maxhp:hp,t:Math.random()*6,fireT:60,hitT:0});pendingCount--;
+  }else{ // 低ウェーブの代替はグラント
+    const hp=2+Math.floor(wave/5);
+    enemies.push({type:'grunt',x:bx,y:-25,r:14,hp,maxhp:hp,t:0,fireT:60,hitT:0});pendingCount--;}
+}
+function spawnBoss(){
+  const idx=Math.floor((wave-1)/4)%3;
+  const cfg=[
+    {name:'SPIRAL',   sub:'VORTEX SINGULARITY', hp:70+wave*28, r:46,c1:'#c5f',c2:'#ff6eb4'},
+    {name:'FORTRESS', sub:'AEGIS CITADEL',      hp:95+wave*32, r:56,c1:'#3ef5a8',c2:'#ffd84d'},
+    {name:'PHANTOM',  sub:'SPECTRAL SERAPH',    hp:80+wave*26, r:42,c1:'#ff55a8',c2:'#60eeff'}
+  ][idx];
+  boss={type:idx,name:cfg.name,sub:cfg.sub,x:W/2,y:-90,r:cfg.r,hp:cfg.hp,maxhp:cfg.hp,
+    phase:1,t:0,pIdx:0,pT:0,enter:true,c1:cfg.c1,c2:cfg.c2,tpx:W/2,hitT:0,ghosts:[]};
+  bossWarned=false;sWarn();
+}
+function nextWave(){
+  wave++;
+  if(wave%4===0){
+    waveState='warn';warnT=135;sWarn();
+  }else{
+    pendingCount=6+wave*2;spawnT=25;waveState='fight';
+    sWave();showBanner(T('wave')+' '+String(wave).padStart(2,'0'),T('engage'),'#7df',78);
+  }
+}
+
+function getOptionCoords(){
+  const cnt=power>=4?4:(power>=2?2:0);
+  const res=[];
+  for(let i=0;i<cnt;i++){
+    const side=(i%2===0)?-1:1;
+    const tier=i>=2?1:0;
+    const ox=player.x+side*(24+tier*13)+Math.cos(player.optAng+i*1.5)*2.5;
+    const oy=player.y+(tier?10:-2)+Math.sin(player.optAng*1.4+i)*3;
+    res.push({x:ox,y:oy,ang:side*(tier?.14:.04),tier});
+  }
+  return res;
+}
+
+/* ================== 更新処理 ================== */
+function update(f){
+  // 表示スコアの滑らかなカウントアップ
+  if(dispScore<score)dispScore=Math.min(score,dispScore+Math.max(1,Math.ceil((score-dispScore)*.22*f)));
+
+  if(grazeResetT>0){grazeResetT-=f;if(grazeResetT<=0)grazeChain=0;}
+  if(grazeFlash>0)grazeFlash=Math.max(0,grazeFlash-f);
+  if(banner.t>0)banner.t-=f;
+
+  // 入力（キーボード / ゲームパッド）
+  const kv=7*f;
+  const moveX=(keys.ArrowRight||keys.d||keys.D?1:0)-(keys.ArrowLeft||keys.a||keys.A?1:0)+gamepadMoveX;
+  const moveY=(keys.ArrowDown||keys.s||keys.S?1:0)-(keys.ArrowUp||keys.w||keys.W?1:0)+gamepadMoveY;
+  player.tx+=Math.max(-1,Math.min(1,moveX))*kv;
+  player.ty+=Math.max(-1,Math.min(1,moveY))*kv;
+  player.tx=Math.max(14,Math.min(W-14,player.tx));
+  player.ty=Math.max(70,Math.min(H-22,player.ty));
+  const prevX=player.x;
+  player.x+=(player.tx-player.x)*Math.min(1,.35*f);
+  player.y+=(player.ty-player.y)*Math.min(1,.35*f);
+  const vx=player.x-prevX;
+  player.bank+=(Math.max(-1,Math.min(1,vx*.13))-player.bank)*Math.min(1,.25*f);
+  player.optAng+=.07*f;
+
+  player.trail.push({x:player.x,y:player.y+10,t:10});
+  if(player.trail.length>10)player.trail.shift();
+  for(const tr of player.trail)tr.t-=f;
+
+  // 自動連射（メインキャノン＋展開オプション連携）
+  player.shotT-=f;
+  if(player.shotT<=0){
+    player.shotT=5;
+    const n=Math.min(power+1,5);
+    const opts=getOptionCoords();
+    // メインツインレーザー
+    pB.push({x:player.x-6.5,y:player.y-15,vx:0,vy:-15.5,ang:0,kind:0});
+    pB.push({x:player.x+6.5,y:player.y-15,vx:0,vy:-15.5,ang:0,kind:0});
+    if(n>=3){
+      const o0=opts[0]||{x:player.x-16,y:player.y};
+      pB.push({x:o0.x,y:o0.y-10,vx:Math.sin(-.12)*15,vy:-Math.cos(-.12)*15,ang:-.12,kind:1});
+    }
+    if(n>=4){
+      const o1=opts[1]||{x:player.x+16,y:player.y};
+      pB.push({x:o1.x,y:o1.y-10,vx:Math.sin(.12)*15,vy:-Math.cos(.12)*15,ang:.12,kind:1});
+    }
+    if(n>=5){
+      pB.push({x:player.x,y:player.y-19,vx:0,vy:-16.5,ang:0,kind:2});
+    }
+    sShoot(power);
+  }
+
+  // ウェーブ進行
+  if(waveState==='fight'){
+    if(pendingCount>0){spawnT-=f;if(spawnT<=0){spawnFormation();spawnT=Math.max(28,70-wave*3);}}
+    else if(enemies.length===0&&!boss){
+      waveState='clear';waveTimer=80;
+      if(wave>0)showBanner(T('clear'),'WAVE '+String(wave).padStart(2,'0'),'#6f9',62);
+    }
+  }else if(waveState==='clear'){waveTimer-=f;if(waveTimer<=0)nextWave();}
+  else if(waveState==='warn'){warnT-=f;if(!bossWarned&&warnT<80){bossWarned=true;}if(warnT<=0){spawnBoss();waveState='fight';}}
+
+  const D=diff();
+  // 敵更新
+  for(let i=enemies.length-1;i>=0;i--){
+    const e=enemies[i];e.t+=.05*f;
+    if(e.hitT>0)e.hitT=Math.max(0,e.hitT-f);
+    if(e.type==='grunt'){
+      e.y+=(1.3+wave*.02)*f*D*.9;e.x+=Math.sin(e.t)*1.2*f;
+      e.fireT-=f;if(e.fireT<=0&&e.y>0){e.fireT=(110-wave*4)/D;aimed(e.x,e.y,2.4*D,1,.2,'#6ef',5,'needle');}
+    }else if(e.type==='orb'){
+      e.y+=(e.y<150?.9:0)*f*D;e.x+=e.vx*f;if(e.x<30||e.x>W-30)e.vx*=-1;
+      e.fireT-=f;if(e.fireT<=0){e.fireT=120/D;ring(e.x,e.y,8+Math.min(6,wave),1.7*D,'#f7b',Math.random()*3,'gem');}
+    }else if(e.type==='rush'){
+      e.x+=e.vx*f;e.y+=e.vy*f;
+      if(Math.random()<.45)parts.push({x:e.x,y:e.y-6,vx:(Math.random()-.5)*.6,vy:-1,t:8,max:8,r:2.2,c:'#fa4',line:false,drag:.9});
+      if(e.y>H*.4&&e.fireT>0){e.fireT=0;aimed(e.x,e.y,2.8*D,3,.25,'#fd4',5,'needle');}
+    }else if(e.type==='sniper'){
+      if(e.y<130)e.y+=1.4*f*D;else e.x+=Math.sin(e.t)*1.5*f;
+      e.fireT-=f;if(e.fireT<=0&&e.y>0){e.fireT=170/D;e.burst=3;e.bt=1;}
+      if(e.burst>0){e.bt-=f;if(e.bt<=0){aimed(e.x,e.y+8,3.6*D,1,.2,'#ff5266',5,'needle');e.burst--;e.bt=9;}}
+    }else if(e.type==='mine'){
+      e.y+=.8*f*D;e.x=e.bx+Math.sin(e.t)*26;
+    }else if(e.type==='waver'){
+      e.y+=1.4*f*D;e.x+=Math.sin(e.t*3)*3.2*f;
+      e.fireT-=f;if(e.fireT<=0){e.fireT=75/D;
+        eShot(e.x-9,e.y+4,0,2.6*D,'#5ff59b',5,'needle');
+        eShot(e.x+9,e.y+4,0,2.6*D,'#5ff59b',5,'needle');}
+    }
+    if(e.y>H+40||e.hp<=0){
+      if(e.hp<=0){killEnemy(e);enemies.splice(i,1);}
+      else enemies.splice(i,1);
+    }
+  }
+
+  // ボス更新
+  if(boss){
+    boss.t+=f;
+    if(boss.hitT>0)boss.hitT=Math.max(0,boss.hitT-f);
+    for(let i=boss.ghosts.length-1;i>=0;i--){boss.ghosts[i].t-=f;if(boss.ghosts[i].t<=0)boss.ghosts.splice(i,1);}
+    if(boss.enter){
+      boss.y+=1.5*f;
+      if(boss.y>=142){boss.enter=false;rings.push({x:boss.x,y:boss.y,r:15,maxR:210,t:24,max:24,c:boss.c1,w:4});}
+    }else{
+      const ph=boss.hp<boss.maxhp*.5?2:1;
+      if(ph===2&&boss.phase===1){
+        boss.phase=2;sPhase();shake=10;aberration=8;bombFlash=.32;
+        rings.push({x:boss.x,y:boss.y,r:20,maxR:280,t:30,max:30,c:boss.c2,w:6});
+        rings.push({x:boss.x,y:boss.y,r:10,maxR:200,t:22,max:22,c:'#fff',w:3});
+        boomFx(boss.x,boss.y,55,boss.c2);
+      }
+      boss.pT-=f;
+      if(boss.pT<=0){boss.pIdx=(boss.pIdx+1)%3;boss.pT=Math.max(150,240-ph*30);}
+      const k=boss.pIdx,fast=ph===2?1.3:1;
+      if(boss.type===0){ // SPIRAL
+        boss.x=W/2+Math.sin(boss.t*.01)*130;
+        if(k===0&&boss.t%Math.max(3,9-ph)<1){
+          for(let a=0;a<2;a++){
+            const ang=boss.t*.13*fast+a*Math.PI;
+            eShot(boss.x,boss.y,Math.cos(ang)*2.1*D,Math.sin(ang)*2.1*D,'#ff70b8',5,'gem');
+          }
+        }else if(k===1&&boss.t%40<1)ring(boss.x,boss.y,16+ph*4,1.5*D,'#6eeeff',boss.t*.3,'orb');
+        else if(k===2&&boss.t%Math.max(12,26-ph*4)<1)aimed(boss.x,boss.y,3.2*D,4+ph,.16,'#ffe055',5,'needle');
+      }else if(boss.type===1){ // FORTRESS
+        boss.x=W/2+Math.sin(boss.t*.006)*150;
+        if(k===0&&boss.t%34<1)aimed(boss.x,boss.y,1.7*D,2,.55,'#ffe055',9,'big');
+        else if(k===1&&boss.t%50<1){
+          const gap=player.x;
+          for(let gx=22;gx<W-10;gx+=36)if(Math.abs(gx-gap)>46)eShot(gx,boss.y+20,0,2.7*D,'#48ffa8',5,'orb');
+        }else if(k===2&&boss.t%90<1&&enemies.length<8){
+          for(let i=0;i<2;i++){
+            const hp=2+Math.floor(wave/5);
+            enemies.push({type:'grunt',x:boss.x+(i?60:-60),y:boss.y,r:14,
+              hp,maxhp:hp,t:Math.random()*6,fireT:50+i*30,hitT:0});
+          }
+        }
+      }else{ // PHANTOM
+        if(boss.t%140<1){
+          boss.ghosts.push({x:boss.x,y:boss.y,t:18});
+          boss.tpx=50+Math.random()*(W-100);
+        }
+        if(Math.abs(boss.tpx-boss.x)>18&&Math.floor(boss.t)%4===0){
+          boss.ghosts.push({x:boss.x,y:boss.y,t:12});
+        }
+        boss.x+=(boss.tpx-boss.x)*.2*f;
+        if(k===0&&boss.t%45<1){
+          const n=10+ph*3;
+          for(let i=0;i<n;i++){
+            const a=i*Math.PI*2/n+boss.t*.05,sp=(1.1+Math.random()*1.7)*D;
+            eShot(boss.x,boss.y,Math.cos(a)*sp,Math.sin(a)*sp,'#ff66b2',5,'gem');
+          }
+        }else if(k===1&&boss.t%Math.max(4,8-ph)<1){
+          for(let a=0;a<3;a++){
+            const ang=boss.t*.2*fast+a*2.09;
+            eShot(boss.x,boss.y,Math.cos(ang)*3.4*D,Math.sin(ang)*3.4*D,'#6ef0ff',4.2,'needle');
+          }
+        }else if(k===2&&boss.t%18<1)aimed(boss.x,boss.y,3.6*D,1,.2,'#ff66b2',5,'needle');
+      }
+      if(ph===2&&boss.t%70<1)ring(boss.x,boss.y,10,1.4*D,'#ffffff',Math.random()*3,'gem');
+    }
+  }
+
+  // 敵との接触
+  if(player.invuln<=0){
+    for(const e of enemies){
+      const dx=player.x-e.x,dy=player.y-e.y;
+      if(dx*dx+dy*dy<(e.r+4.5)*(e.r+4.5)){hitPlayer();break;}
+    }
+    if(player.invuln<=0&&boss&&!boss.enter){
+      const dx=player.x-boss.x,dy=player.y-boss.y;
+      if(dx*dx+dy*dy<(boss.r+4.5)*(boss.r+4.5))hitPlayer();
+    }
+  }
+
+  // 自機弾 → 敵
+  for(let i=pB.length-1;i>=0;i--){
+    const b=pB[i];b.x+=b.vx*f;b.y+=b.vy*f;
+    if(b.y<-24||b.x<-20||b.x>W+20){pB.splice(i,1);continue;}
+    let done=false;
+    for(const e of enemies){
+      const dx=b.x-e.x,dy=b.y-e.y;
+      if(dx*dx+dy*dy<(e.r+5)*(e.r+5)){
+        e.hp--;e.hitT=4;
+        sparkFx(b.x,b.y,3,b.kind===1?'#d8a8ff':'#8ff8ff');
+        done=true;sHit(e.x,e.hp/(e.maxhp||4));break;
+      }
+    }
+    if(!done&&boss&&!boss.enter){
+      const dx=b.x-boss.x,dy=b.y-boss.y;
+      if(dx*dx+dy*dy<(boss.r+5)*(boss.r+5)){
+        boss.hp--;boss.hitT=3;
+        sparkFx(b.x,b.y,3,'#ffffff');done=true;sHit(boss.x,boss.hp/boss.maxhp);
+        if(boss.hp<=0)killBoss();
+      }
+    }
+    if(done)pB.splice(i,1);
+  }
+
+  // 敵弾 → 自機（当たり判定＋かすめボーナス）
+  const px=player.x,py=player.y;
+  for(let i=eB.length-1;i>=0;i--){
+    const b=eB[i];b.x+=b.vx*f;b.y+=b.vy*f;b.t+=f;
+    if(b.x<-34||b.x>W+34||b.y<-34||b.y>H+34){eB.splice(i,1);continue;}
+    const dx=b.x-px,dy=b.y-py,d2=dx*dx+dy*dy;
+    if(!b.grazed&&d2<(26+b.r)*(26+b.r)){
+      b.grazed=true;score+=10;grazeCount++;
+      grazeChain=Math.min(30,grazeChain+1);grazeResetT=55;grazeFlash=8;
+      sGraze(b.x);
+      sparkFx((px+b.x)*.5,(py+b.y)*.5,5,'#7fffff');
+    }
+    if(player.invuln<=0&&d2<(4.5+b.r)*(4.5+b.r)){eB.splice(i,1);hitPlayer();}
+  }
+  if(player.invuln>0)player.invuln-=f;
+
+  // アイテム更新
+  for(let i=items.length-1;i>=0;i--){
+    const it=items[i];it.t=(it.t||0)+f;it.y+=1.55*f;
+    const dx=px-it.x,dy=py-it.y,d2=dx*dx+dy*dy;
+    const magnet=(py<H*.32)?220:84;
+    if(d2<magnet*magnet){it.x+=dx*.14*f;it.y+=dy*.14*f;}
+    if(d2<21*21){
+      if(it.k==='P'){
+        if(power<4){power++;pops.push({x:px,y:py-30,t:54,max:54,txt:'POWER UP!',c:'#6fffa8'});}
+        else{score+=300;pops.push({x:px,y:py-30,t:44,max:44,txt:'MAX +300',c:'#9fffe0'});}
+      }else{
+        bombs=Math.min(3,bombs+1);pops.push({x:px,y:py-30,t:54,max:54,txt:'NOVA +1',c:'#ffd266'});
+      }
+      rings.push({x:px,y:py,r:6,maxR:52,t:18,max:18,c:it.k==='P'?'#5fffa0':'#ffc048',w:3.2});
+      sItem(it.k,it.x);items.splice(i,1);continue;
+    }
+    if(it.y>H+24)items.splice(i,1);
+  }
+
+  // パーティクル・リング・ポップ・稲妻
+  for(let i=parts.length-1;i>=0;i--){
+    const p=parts[i];p.x+=p.vx*f;p.y+=p.vy*f;
+    if(p.drag){p.vx*=p.drag;p.vy*=p.drag;}
+    p.t-=f;if(p.t<=0)parts.splice(i,1);
+  }
+  for(let i=rings.length-1;i>=0;i--){const rg=rings[i];rg.t-=f;if(rg.t<=0)rings.splice(i,1);}
+  for(let i=pops.length-1;i>=0;i--){const p=pops[i];p.y-=.65*f;p.t-=f;if(p.t<=0)pops.splice(i,1);}
+  for(let i=bolts.length-1;i>=0;i--){bolts[i].t-=f;if(bolts[i].t<=0)bolts.splice(i,1);}
+
+  if(shake>0)shake=Math.max(0,shake-.78*f);
+  if(bombFlash>0)bombFlash=Math.max(0,bombFlash-.028*f);
+  if(aberration>0)aberration=Math.max(0,aberration-.45*f);
+
+  const targetHue=boss?(boss.phase===2?2:1):0;
+  bgHueShift+=(targetHue-bgHueShift)*.03*f;
+}
+
+function sparkFx(x,y,n,c){
+  for(let i=0;i<n;i++){
+    const a=Math.random()*Math.PI*2,sp=1.6+Math.random()*4;
+    parts.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,t:9+Math.random()*7,max:16,r:1.6,c,line:true,drag:.91});
+  }
+}
+function boomFx(x,y,s,c){
+  rings.push({x,y,r:4,maxR:s*1.28,t:21,max:21,c,w:3.6});
+  rings.push({x,y,r:2,maxR:s*.75,t:14,max:14,c:'#fff',w:2});
+  const cnt=Math.min(54,Math.floor(s*1.0));
+  for(let i=0;i<cnt;i++){
+    const a=Math.random()*6.283,sp=(.35+Math.random()*1.3)*s*.115;
+    const isLine=i%2===0;
+    parts.push({
+      x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,t:18+Math.random()*22,max:40,
+      r:isLine?2.1:1.8+Math.random()*3.6,c:i%4===0?'#ffffff':c,line:isLine,drag:.94,shard:i%5===0
+    });
+  }
+}
+function killEnemy(e){
+  const base={grunt:100,orb:400,rush:250,sniper:350,mine:300,waver:280}[e.type]||100;
+  const col={grunt:'#5df',orb:'#f7b',rush:'#fd4',sniper:'#f56',mine:'#c8f',waver:'#6f9'}[e.type]||'#fa7';
+  score+=base;boomFx(e.x,e.y,e.r*1.9,col);sBoom(e.x,e.r/14);
+  pops.push({x:e.x,y:e.y,t:45,max:45,txt:'+'+base,c:'#ffe980'});
+  if(e.type==='mine')ring(e.x,e.y,12,1.9*diff(),'#ff75b8',Math.random()*3,'gem');
+  const r=Math.random();
+  if(r<.14)items.push({x:e.x,y:e.y,k:'P',t:0});
+  else if(r<.17&&bombs<3)items.push({x:e.x,y:e.y,k:'B',t:0});
+}
+function killBoss(){
+  if(!boss)return;
+  const pts=5000+wave*500;
+  score+=pts;
+  const bx=boss.x,by=boss.y;
+  boomFx(bx,by,160,boss.c1);
+  boomFx(bx-34,by-22,95,boss.c2);
+  boomFx(bx+34,by+22,95,'#fff');
+  rings.push({x:bx,y:by,r:10,maxR:380,t:38,max:38,c:'#fff',w:7});
+  rings.push({x:bx,y:by,r:20,maxR:290,t:30,max:30,c:boss.c2,w:4.5});
+  sBossBoom(bx);shake=22;bombFlash=.62;aberration=12;
+  pops.push({x:bx,y:by,t:100,max:100,txt:'+'+pts.toLocaleString(),c:'#ffe655',big:true});
+  items.push({x:bx,y:by,k:'B',t:0});
+  if(Math.random()<.55)items.push({x:bx-26,y:by,k:'P',t:0});
+  boss=null;waveState='clear';waveTimer=115;
+  showBanner('ASTRAL CORE DESTROYED','BONUS +'+pts.toLocaleString(),'#ffe46b',95);
+}
+function hitPlayer(){
+  lives--;power=Math.max(1,power-1);player.invuln=130;shake=14;aberration=11;sPlayerHit();
+  rings.push({x:player.x,y:player.y,r:10,maxR:165,t:26,max:26,c:'#6ef0ff',w:4.5});
+  for(let i=eB.length-1;i>=0;i--){
+    const b=eB[i],dx=b.x-player.x,dy=b.y-player.y;
+    if(dx*dx+dy*dy<145*145){sparkFx(b.x,b.y,3,b.color);eB.splice(i,1);}
+  }
+  boomFx(player.x,player.y,72,'#6ee8ff');
+  if(lives<=0)gameOver();
+}
+function useBomb(){
+  if(state!=='play'||bombs<=0)return;
+  bombs--;bombFlash=1;shake=16;aberration=9;sBomb();
+  rings.push({x:player.x,y:player.y,r:10,maxR:680,t:36,max:36,c:'#fff5cc',w:9});
+  rings.push({x:player.x,y:player.y,r:6,maxR:540,t:30,max:30,c:'#ff9838',w:5.5});
+  rings.push({x:player.x,y:player.y,r:4,maxR:400,t:24,max:24,c:'#6ef5ff',w:3.5});
+  // 放射状プラズマ稲妻アーク生成
+  for(let i=0;i<9;i++){
+    const ang=i*(Math.PI*2/9)+Math.random()*.35;
+    const pts=[{x:player.x,y:player.y}];
+    for(let s=1;s<=7;s++){
+      const dist=s*68,jitter=(Math.random()-.5)*34;
+      pts.push({x:player.x+Math.cos(ang)*dist-Math.sin(ang)*jitter,y:player.y+Math.sin(ang)*dist+Math.cos(ang)*jitter});
+    }
+    bolts.push({pts,t:20,max:20,c:i%2?'#ffe588':'#7ef8ff'});
+  }
+  score+=eB.length*10;
+  for(let i=0;i<eB.length;i+=2)sparkFx(eB[i].x,eB[i].y,2,eB[i].color);
+  eB=[];
+  for(const e of enemies){e.hp-=40;e.hitT=6;}
+  if(boss&&!boss.enter){boss.hp-=70;boss.hitT=6;if(boss.hp<=0)killBoss();}
+  for(let i=enemies.length-1;i>=0;i--)if(enemies[i].hp<=0){killEnemy(enemies[i]);enemies.splice(i,1);}
+}
+
+/* ================== プリレンダ・スプライト & 背景アセット ================== */
+const spriteCache={};
+function bulletSprite(color,shape){
+  const key=color+'|'+(shape||'orb');
+  if(spriteCache[key])return spriteCache[key];
+  const S=56,M=S/2;
+  const c=document.createElement('canvas');c.width=c.height=S;
+  const x=c.getContext('2d');
+
+  if(shape==='needle'){
+    // 進行方向を向く鋭利なプラズマニードル弾
+    const g=x.createRadialGradient(M,M,1,M,M,22);
+    g.addColorStop(0,'#ffffff');g.addColorStop(.32,color);g.addColorStop(1,'rgba(0,0,0,0)');
+    x.fillStyle=g;x.fillRect(0,0,S,S);
+    x.fillStyle=color;
+    x.beginPath();x.moveTo(M+15,M);x.lineTo(M-8,M-6.5);x.lineTo(M-14,M);x.lineTo(M-8,M+6.5);x.closePath();x.fill();
+    x.fillStyle='#ffffff';
+    x.beginPath();x.moveTo(M+11,M);x.lineTo(M-5,M-3.2);x.lineTo(M-9,M);x.lineTo(M-5,M+3.2);x.closePath();x.fill();
+  }else if(shape==='gem'){
+    // クリスタル・ダイヤ弾
+    const g=x.createRadialGradient(M,M,1,M,M,23);
+    g.addColorStop(0,'#ffffff');g.addColorStop(.36,color);g.addColorStop(1,'rgba(0,0,0,0)');
+    x.fillStyle=g;x.fillRect(0,0,S,S);
+    x.fillStyle=color;
+    x.beginPath();x.moveTo(M,M-12);x.lineTo(M+10,M);x.lineTo(M,M+12);x.lineTo(M-10,M);x.closePath();x.fill();
+    x.fillStyle='#ffffff';
+    x.beginPath();x.moveTo(M,M-7);x.lineTo(M+5.5,M);x.lineTo(M,M+7);x.lineTo(M-5.5,M);x.closePath();x.fill();
+  }else if(shape==='big'){
+    // 二重リング巨弾
+    const g=x.createRadialGradient(M,M,2,M,M,26);
+    g.addColorStop(0,'#ffffff');g.addColorStop(.3,'#ffffff');
+    g.addColorStop(.52,color);g.addColorStop(1,'rgba(0,0,0,0)');
+    x.fillStyle=g;x.fillRect(0,0,S,S);
+    x.strokeStyle='#ffffff';x.lineWidth=1.8;
+    x.beginPath();x.arc(M,M,13,0,6.283);x.stroke();
+  }else{
+    // 高輝度オーブ弾
+    const g=x.createRadialGradient(M,M,1,M,M,23);
+    g.addColorStop(0,'#ffffff');g.addColorStop(.25,'#ffffff');
+    g.addColorStop(.46,color);g.addColorStop(1,'rgba(0,0,0,0)');
+    x.fillStyle=g;x.fillRect(0,0,S,S);
+  }
+  return spriteCache[key]=c;
+}
+
+// 自機ショット用スプライト（0:メインシアン、1:オプションバイオレット、2:センターハイパーランス）
+const pShotSprites=[
+  ['rgba(130,250,255,.95)','rgba(40,195,255,.45)','#ffffff',4,26],
+  ['rgba(235,175,255,.95)','rgba(175,75,255,.45)','#fff2ff',3.6,24],
+  ['rgba(180,255,220,.98)','rgba(60,255,190,.5)','#ffffff',5,30]
+].map(([c0,c1,core,w,h])=>{
+  const c=document.createElement('canvas');c.width=22;c.height=40;
+  const x=c.getContext('2d');
+  const g=x.createRadialGradient(11,20,1,11,20,18);
+  g.addColorStop(0,c0);g.addColorStop(.5,c1);g.addColorStop(1,'rgba(0,0,0,0)');
+  x.fillStyle=g;x.fillRect(0,0,22,40);
+  x.fillStyle=core;
+  x.beginPath();
+  const top=(40-h)/2;
+  x.moveTo(11,top-2);x.lineTo(11+w/2,top+5);x.lineTo(11+w*.35,top+h);x.lineTo(11-w*.35,top+h);x.lineTo(11-w/2,top+5);
+  x.closePath();x.fill();
+  return c;
+});
+
+// 遠景の環付き惑星スプライト（プリレンダで負荷ゼロ）
+const planetSprite=(()=>{
+  const c=document.createElement('canvas');c.width=260;c.height=200;
+  const x=c.getContext('2d');
+  x.translate(130,100);
+  // 大気ハロー
+  const halo=x.createRadialGradient(0,0,34,0,0,78);
+  halo.addColorStop(0,'rgba(90,175,255,.28)');halo.addColorStop(1,'rgba(0,0,0,0)');
+  x.fillStyle=halo;x.beginPath();x.arc(0,0,78,0,6.283);x.fill();
+  // 背面リング
+  x.save();x.rotate(-.32);x.scale(1,.3);
+  x.strokeStyle='rgba(155,210,255,.24)';x.lineWidth=11;
+  x.beginPath();x.arc(0,0,92,Math.PI,Math.PI*2);x.stroke();
+  x.restore();
+  // 惑星本体
+  const pg=x.createRadialGradient(-18,-18,6,8,10,46);
+  pg.addColorStop(0,'#4f88d8');pg.addColorStop(.45,'#1e3368');pg.addColorStop(.85,'#090c22');pg.addColorStop(1,'#050614');
+  x.fillStyle=pg;x.beginPath();x.arc(0,0,45,0,6.283);x.fill();
+  // 前面リング
+  x.save();x.rotate(-.32);x.scale(1,.3);
+  x.strokeStyle='rgba(180,225,255,.36)';x.lineWidth=9;
+  x.beginPath();x.arc(0,0,92,0,Math.PI);x.stroke();
+  x.strokeStyle='rgba(235,165,255,.22)';x.lineWidth=3;
+  x.beginPath();x.arc(0,0,106,0,Math.PI);x.stroke();
+  x.restore();
+  return c;
+})();
+
+// 多層スターフィールド＋星雲
+const stars=[];
+for(let i=0;i<130;i++){
+  const layer=i<68?0:(i<108?1:2);
+  const cols=['#8aaeff','#bfe0ff','#e8c8ff','#90f8ff','#ffe6b8'];
+  stars.push({
+    x:Math.random()*W,y:Math.random()*H,
+    s:[.8,1.45,2.25][layer]+Math.random()*.45,
+    v:[.4,1.3,3.2][layer],
+    a:[.32,.62,.92][layer],
+    p:layer*.035,
+    tw:Math.random()*6.28,
+    c:cols[i%cols.length]
+  });
+}
+const nebulas=[
+  {x:W*.24,y:H*.22,r:240,c0:'rgba(75,45,185,.22)',c1:'rgba(185,35,105,.24)',vy:.14},
+  {x:W*.82,y:H*.56,r:260,c0:'rgba(20,105,195,.20)',c1:'rgba(160,30,140,.20)',vy:.20},
+  {x:W*.42,y:H*.86,r:220,c0:'rgba(155,35,135,.17)',c1:'rgba(220,50,80,.18)',vy:.11}
+];
+let planetY=165;
+
+/* ================== 背景・機体・敵・エフェクト描画 ================== */
+function drawBg(f){
+  const pxOff=(player.x-W*.5);
+  // ウェーブ＆ボス連動ディープスペース・グラデーション
+  const g=ctx.createLinearGradient(0,0,0,H);
+  if(bgHueShift>.5){
+    const k=Math.min(1,bgHueShift);
+    g.addColorStop(0,bgHueShift>1.4?'#1c0518':'#140620');
+    g.addColorStop(.55,'#070414');
+    g.addColorStop(1,k>.8?'#190516':'#0c051c');
+  }else{
+    g.addColorStop(0,'#060b24');g.addColorStop(.55,'#040613');g.addColorStop(1,'#0b051c');
+  }
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+
+  // 星雲ボリューメトリックグロー
+  for(const n of nebulas){
+    if(f>0){n.y+=n.vy*f;if(n.y-n.r>H)n.y=-n.r;}
+    const nx=n.x-pxOff*.03;
+    const ng=ctx.createRadialGradient(nx,n.y,10,nx,n.y,n.r);
+    ng.addColorStop(0,bgHueShift>.5?n.c1:n.c0);
+    ng.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=ng;ctx.fillRect(nx-n.r,n.y-n.r,n.r*2,n.r*2);
+  }
+
+  // 遠景惑星（ゆるやかなパララックス移動）
+  if(f>0){planetY+=.065*f;if(planetY>H+130)planetY=-130;}
+  ctx.save();ctx.globalAlpha=.52;
+  ctx.drawImage(planetSprite,W*.72-130-pxOff*.045,planetY-100);
+  ctx.restore();
+
+  // 3Dパースペクティブ・サイバーグリッド（音楽のビートに共鳴）
+  if(f>0)gridOff=(gridOff+(1.3+audioBass*1.2)*f)%44;
+  const gridAlpha=.055+audioBass*.065;
+  ctx.strokeStyle=boss?`rgba(255,65,135,${gridAlpha+.025})`:`rgba(65,175,255,${gridAlpha})`;
+  ctx.lineWidth=1;
+  ctx.beginPath();
+  const vx0=W*.5-pxOff*.12,horizon=H*.34;
+  for(let i=-7;i<=7;i++){
+    ctx.moveTo(vx0+i*14,horizon);
+    ctx.lineTo(vx0+i*85,H);
+  }
+  for(let i=0;i<11;i++){
+    const prog=(i+gridOff/44)/11;
+    const y=horizon+Math.pow(prog,2.1)*(H-horizon);
+    ctx.moveTo(0,y);ctx.lineTo(W,y);
+  }
+  ctx.stroke();
+
+  // 地平線の微細なオーディオ・スペクトラムバー
+  if(audioEnergy>.01){
+    ctx.save();
+    ctx.fillStyle=boss?'rgba(255,90,160,.16)':'rgba(90,210,255,.14)';
+    const bins=20,bw=W/bins;
+    for(let i=0;i<bins;i++){
+      const v=(freqData[i%16]||0)/255;
+      const bh=v*34;
+      ctx.fillRect(i*bw+2,horizon-bh,bw-4,bh);
+    }
+    ctx.restore();
+  }
+
+  // 多層パララックス・スターフィールド（ワープ加速対応）
+  const warp=(waveState==='warn'||waveState==='clear')?1.8:1;
+  const now=Date.now()*.003;
+  for(const s of stars){
+    if(f>0){s.y+=s.v*warp*f;if(s.y>H+10){s.y=-8;s.x=Math.random()*W;}}
+    const sx=(s.x-pxOff*s.p+W)%W;
+    const tw=.75+Math.sin(now+s.tw)*.25;
+    ctx.globalAlpha=s.a*tw;ctx.fillStyle=s.c;
+    const len=s.s*(s.v>2?5.2*warp:2.1*warp);
+    ctx.fillRect(sx,s.y,s.s,len);
+  }
+  ctx.globalAlpha=1;
+}
+
+function drawShip(x,y,blink,showcaseBank){
+  const now=Date.now();
+  const bank=showcaseBank!=null?showcaseBank:player.bank;
+
+  // 滑らかなプラズマリボン残像
+  if(player.trail.length>2&&showcaseBank==null){
+    for(let i=1;i<player.trail.length;i++){
+      const p0=player.trail[i-1],p1=player.trail[i];
+      if(p1.t<=0)continue;
+      const a=Math.max(0,(p1.t/10)*.28);
+      ctx.strokeStyle=`rgba(75,235,255,${a})`;
+      ctx.lineWidth=(i/player.trail.length)*7;
+      ctx.beginPath();ctx.moveTo(p0.x,p0.y);ctx.lineTo(p1.x,p1.y);ctx.stroke();
+    }
+  }
+
+  // ウィングマン・オプションドローン描画
+  if(showcaseBank==null){
+    const opts=getOptionCoords();
+    for(const op of opts){
+      ctx.save();ctx.translate(op.x,op.y);ctx.rotate(player.optAng*1.6);
+      const col=op.tier?'#6fffa8':'#d588ff';
+      ctx.strokeStyle=col;ctx.lineWidth=1.5;
+      ctx.fillStyle='rgba(255,255,255,.9)';
+      ctx.beginPath();
+      ctx.moveTo(0,-7);ctx.lineTo(6,0);ctx.lineTo(0,7);ctx.lineTo(-6,0);ctx.closePath();
+      ctx.stroke();
+      ctx.beginPath();ctx.arc(0,0,2.4,0,6.283);ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  if(blink&&Math.floor(now/65)%2)return;
+
+  ctx.save();ctx.translate(x,y);
+  ctx.scale(1-Math.abs(bank)*.24,1);
+  ctx.rotate(bank*.08);
+
+  // ツイン・ベクタースラスター噴射炎
+  const fl=13+Math.sin(now*.06)*4+Math.random()*4;
+  for(const sx of [-5.5,5.5]){
+    const fg=ctx.createLinearGradient(sx,8,sx,9+fl);
+    fg.addColorStop(0,'#ffffff');fg.addColorStop(.35,'#6ef8ff');
+    fg.addColorStop(.75,'#3b82f6');fg.addColorStop(1,'rgba(30,80,255,0)');
+    ctx.fillStyle=fg;
+    ctx.beginPath();ctx.moveTo(sx-3,8);ctx.lineTo(sx+3,8);ctx.lineTo(sx,9+fl);ctx.closePath();ctx.fill();
+  }
+
+  // 外翼（アストラル・インターセプター装甲）
+  const wg=ctx.createLinearGradient(0,-22,0,14);
+  wg.addColorStop(0,'#6ef4ff');wg.addColorStop(.5,'#1f7ec8');wg.addColorStop(1,'#112d66');
+  ctx.fillStyle=wg;
+  ctx.beginPath();
+  ctx.moveTo(0,-22);ctx.lineTo(6,-6);ctx.lineTo(18,10);ctx.lineTo(14,14);
+  ctx.lineTo(6,8);ctx.lineTo(3,12);ctx.lineTo(-3,12);ctx.lineTo(-6,8);
+  ctx.lineTo(-14,14);ctx.lineTo(-18,10);ctx.lineTo(-6,-6);
+  ctx.closePath();ctx.fill();
+
+  // 前進カナード＆ハイライトライン
+  ctx.strokeStyle='#aefaff';ctx.lineWidth=1.1;ctx.stroke();
+  ctx.fillStyle='#b8fbff';
+  ctx.beginPath();
+  ctx.moveTo(0,-21);ctx.lineTo(5.5,4);ctx.lineTo(0,0);ctx.lineTo(-5.5,4);ctx.closePath();ctx.fill();
+
+  // 翼端ナビゲーションライト
+  ctx.fillStyle='#ff5ea8';ctx.fillRect(-17,9,2.5,2.5);
+  ctx.fillStyle='#5effc8';ctx.fillRect(14.5,9,2.5,2.5);
+
+  // 当たり判定コア（弾幕STGの要：くっきり視認可能）
+  ctx.fillStyle='#ffffff';ctx.beginPath();ctx.arc(0,1,4.2,0,6.283);ctx.fill();
+  ctx.strokeStyle='#6efcff';ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(0,1,6.6,0,6.283);ctx.stroke();
+
+  // かすめ(Graze)テックセンサーリング（かすめ時に輝く）
+  if(showcaseBank==null){
+    const ga=grazeFlash>0?(.55+grazeFlash*.05):.17;
+    ctx.save();
+    ctx.rotate(-now*.0015);
+    ctx.strokeStyle=grazeFlash>0?`rgba(160,255,255,${ga})`:`rgba(110,245,255,${ga})`;
+    ctx.lineWidth=grazeFlash>0?1.8:1;
+    ctx.setLineDash([8,6]);
+    ctx.beginPath();ctx.arc(0,1,24.5,0,6.283);ctx.stroke();
+    ctx.restore();
+  }
+
+  // 無敵ヘキサゴン・エネルギーバリア
+  if(player.invuln>0&&showcaseBank==null){
+    ctx.save();
+    ctx.rotate(now*.004);
+    ctx.strokeStyle='rgba(140,255,255,.82)';ctx.lineWidth=1.8;
+    ctx.fillStyle='rgba(80,220,255,.1)';
+    ctx.beginPath();
+    for(let i=0;i<6;i++){
+      const a=i*Math.PI/3;
+      if(i===0)ctx.moveTo(Math.cos(a)*22,Math.sin(a)*22);
+      else ctx.lineTo(Math.cos(a)*22,Math.sin(a)*22);
+    }
+    ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function drawEnemy(e){
+  ctx.save();ctx.translate(e.x,e.y);
+  const flash=e.hitT>0;
+  if(e.type==='grunt'){
+    ctx.rotate(Math.sin(e.t)*.22);
+    ctx.fillStyle=flash?'#fff':'#1d6eb5';
+    ctx.strokeStyle=flash?'#fff':'#7ef4ff';ctx.lineWidth=1.3;
+    ctx.beginPath();
+    ctx.moveTo(0,14);ctx.lineTo(-13,-6);ctx.lineTo(-5,-11);ctx.lineTo(0,-5);ctx.lineTo(5,-11);ctx.lineTo(13,-6);
+    ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.fillStyle=flash?'#fff':'#cffbff';
+    ctx.beginPath();ctx.arc(0,1,3.5,0,6.283);ctx.fill();
+  }else if(e.type==='orb'){
+    ctx.save();ctx.rotate(e.t*.8);
+    ctx.strokeStyle=flash?'#fff':'#ff6eb4';ctx.lineWidth=3.2;
+    ctx.beginPath();ctx.arc(0,0,17,0,4.6);ctx.stroke();
+    ctx.restore();
+    ctx.save();ctx.rotate(-e.t*1.3);
+    ctx.strokeStyle=flash?'#fff':'#6ef2ff';ctx.lineWidth=2.2;
+    ctx.beginPath();ctx.arc(0,0,11,0,4.6);ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle=flash?'#fff':'#ffb8e2';ctx.beginPath();ctx.arc(0,0,6.5,0,6.283);ctx.fill();
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(0,0,3.5,0,6.283);ctx.fill();
+  }else if(e.type==='sniper'){
+    // ロックオン照準レーザー＆レティクル予兆
+    if(e.fireT<36&&e.y>0){
+      const a=.45*(1-e.fireT/36);
+      ctx.save();
+      ctx.strokeStyle=`rgba(255,70,85,${a})`;
+      ctx.setLineDash([6,4]);ctx.lineWidth=1.3;
+      ctx.beginPath();ctx.moveTo(0,14);ctx.lineTo(player.x-e.x,player.y-e.y);ctx.stroke();
+      ctx.restore();
+    }
+    ctx.fillStyle=flash?'#fff':'#b81d38';
+    ctx.strokeStyle=flash?'#fff':'#ff7588';ctx.lineWidth=1.3;
+    ctx.beginPath();
+    ctx.moveTo(-4,17);ctx.lineTo(-13,-10);ctx.lineTo(-4,-6);ctx.lineTo(0,-12);
+    ctx.lineTo(4,-6);ctx.lineTo(13,-10);ctx.lineTo(4,17);ctx.lineTo(0,9);
+    ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.fillStyle='#fff';ctx.fillRect(-1.6,4,3.2,12);
+  }else if(e.type==='mine'){
+    const pulse=1+Math.sin(e.t*4)*.09;
+    ctx.scale(pulse,pulse);ctx.rotate(e.t*.35);
+    ctx.fillStyle=flash?'#fff':'rgba(65,20,105,.85)';
+    ctx.strokeStyle=flash?'#fff':'#d58cff';ctx.lineWidth=2.2;
+    ctx.beginPath();ctx.arc(0,0,11.5,0,6.283);ctx.fill();ctx.stroke();
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4;
+      ctx.beginPath();ctx.moveTo(Math.cos(a)*11.5,Math.sin(a)*11.5);ctx.lineTo(Math.cos(a)*17,Math.sin(a)*17);ctx.stroke();
+    }
+    ctx.fillStyle=Math.sin(e.t*8)>0?'#ff5ca8':'#ffffff';
+    ctx.beginPath();ctx.arc(0,0,4.8,0,6.283);ctx.fill();
+  }else if(e.type==='waver'){
+    ctx.rotate(Math.cos(e.t*3)*.22);
+    ctx.fillStyle=flash?'#fff':'#168a58';
+    ctx.strokeStyle=flash?'#fff':'#6effae';ctx.lineWidth=1.4;
+    ctx.beginPath();
+    ctx.moveTo(0,13);ctx.lineTo(14,-3);ctx.lineTo(8,-11);ctx.lineTo(0,-6);ctx.lineTo(-8,-11);ctx.lineTo(-14,-3);
+    ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.fillStyle='#d4ffea';ctx.beginPath();ctx.arc(0,1,3.2,0,6.283);ctx.fill();
+  }else{ // rush
+    ctx.rotate(Math.atan2(e.vy,e.vx)-Math.PI/2);
+    ctx.fillStyle=flash?'#fff':'#e69500';
+    ctx.strokeStyle=flash?'#fff':'#ffe866';ctx.lineWidth=1.4;
+    ctx.beginPath();ctx.moveTo(0,15);ctx.lineTo(-11,-10);ctx.lineTo(0,-4);ctx.lineTo(11,-10);ctx.closePath();
+    ctx.fill();ctx.stroke();
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(0,9);ctx.lineTo(-3,-2);ctx.lineTo(3,-2);ctx.closePath();ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawBoss(b){
+  // PHANTOM の残像ゴースト
+  for(const gh of b.ghosts){
+    ctx.save();ctx.translate(gh.x,gh.y);ctx.globalAlpha=(gh.t/18)*.35;
+    ctx.strokeStyle=b.c2;ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(0,0,b.r*.85,0,6.283);ctx.stroke();
+    ctx.restore();
+  }
+
+  const by=b.y+Math.sin(b.t*.04)*6;
+  ctx.save();ctx.translate(b.x,by);
+  const flash=b.hitT>0;
+  const col=b.phase===2?'#ff3b6b':b.c1;
+
+  // フェーズ2の神聖幾何学サイバー魔法陣オーラ
+  if(b.phase===2){
+    ctx.save();
+    ctx.rotate(b.t*.012);
+    ctx.strokeStyle='rgba(255,95,155,.32)';ctx.lineWidth=1.4;
+    const R=b.r+38+audioBass*10;
+    ctx.beginPath();ctx.arc(0,0,R,0,6.283);ctx.stroke();
+    ctx.beginPath();ctx.arc(0,0,R*.82,0,6.283);ctx.stroke();
+    for(let s=0;s<2;s++){
+      ctx.beginPath();
+      for(let i=0;i<6;i++){
+        const a=i*Math.PI/3+s*Math.PI/6;
+        if(i===0)ctx.moveTo(Math.cos(a)*R,Math.sin(a)*R);
+        else ctx.lineTo(Math.cos(a)*R,Math.sin(a)*R);
+      }
+      ctx.closePath();ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // 外周プラズマオーラ
+  const g=ctx.createRadialGradient(0,0,6,0,0,b.r+30+audioBass*8);
+  g.addColorStop(0,'#ffffff');g.addColorStop(.28,col);g.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,b.r+34,0,6.283);ctx.fill();
+
+  if(b.type===0){ // SPIRAL：ダイソンリング＆6枚エネルギーベーン
+    for(let i=0;i<6;i++){
+      ctx.save();ctx.rotate(b.t*.015+i*Math.PI/3);
+      ctx.fillStyle=flash?'#fff':'rgba(180,70,240,.45)';
+      ctx.strokeStyle=flash?'#fff':b.c2;ctx.lineWidth=1.5;
+      ctx.beginPath();ctx.moveTo(14,-5);ctx.lineTo(b.r+6,0);ctx.lineTo(14,5);ctx.closePath();
+      ctx.fill();ctx.stroke();
+      ctx.restore();
+    }
+    for(let i=0;i<3;i++){
+      ctx.save();ctx.rotate(b.t*(i%2?-.025:.02)*(b.phase===2?1.45:1));
+      ctx.strokeStyle=flash?'#fff':(i===1?b.c2:col);ctx.lineWidth=4.5-i*.8;
+      ctx.beginPath();ctx.arc(0,0,b.r-5-i*10,0,4.8);ctx.stroke();
+      ctx.restore();
+    }
+  }else if(b.type===1){ // FORTRESS：重装甲ヘキサゴン要塞艦
+    ctx.save();ctx.rotate(b.t*.008);
+    ctx.fillStyle=flash?'rgba(255,255,255,.8)':'rgba(10,32,28,.9)';
+    ctx.strokeStyle=flash?'#fff':col;ctx.lineWidth=3.8;
+    ctx.beginPath();
+    for(let i=0;i<6;i++){
+      const a=i*Math.PI/3;
+      if(i===0)ctx.moveTo(Math.cos(a)*b.r,Math.sin(a)*b.r);
+      else ctx.lineTo(Math.cos(a)*b.r,Math.sin(a)*b.r);
+    }
+    ctx.closePath();ctx.fill();ctx.stroke();
+    // 内部回転シールドマトリクス
+    ctx.rotate(-b.t*.02);
+    ctx.strokeStyle=flash?'#fff':b.c2;ctx.lineWidth=2.2;
+    ctx.strokeRect(-b.r*.5,-b.r*.5,b.r,b.r);
+    ctx.restore();
+  }else{ // PHANTOM：セラフィム・ホログラム機体
+    ctx.save();ctx.rotate(Math.sin(b.t*.03)*.15);
+    ctx.fillStyle=flash?'rgba(255,255,255,.75)':'rgba(38,10,48,.86)';
+    ctx.strokeStyle=flash?'#fff':b.c2;ctx.lineWidth=2.5;
+    ctx.beginPath();
+    ctx.moveTo(0,b.r);ctx.lineTo(-b.r*.38,b.r*.15);ctx.lineTo(-b.r*1.08,-b.r*.42);
+    ctx.lineTo(-b.r*.32,-b.r*.25);ctx.lineTo(0,-b.r*.95);
+    ctx.lineTo(b.r*.32,-b.r*.25);ctx.lineTo(b.r*1.08,-b.r*.42);ctx.lineTo(b.r*.38,b.r*.15);
+    ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.restore();
+  }
+
+  // コアリアクター
+  ctx.fillStyle=col;ctx.beginPath();ctx.arc(0,0,16+Math.sin(b.t*.15)*2,0,6.283);ctx.fill();
+  ctx.fillStyle='#ffffff';ctx.beginPath();ctx.arc(0,0,10.5+Math.sin(b.t*.2)*1.5,0,6.283);ctx.fill();
+  ctx.restore();
+}
+
+function drawHUD(){
+  ctx.textBaseline='top';
+  // 左上：スコア・パワーゲージ・グレイズカウンタ
+  ctx.font='800 17px "Orbitron",Consolas,monospace';
+  ctx.fillStyle='#eef7ff';ctx.textAlign='left';
+  ctx.fillText(dispScore.toLocaleString(),14,54);
+  ctx.font='700 9px "Orbitron",sans-serif';ctx.fillStyle='#7cb8ff';
+  ctx.fillText(T('score'),14,42);
+
+  // セグメント式PWRバー
+  ctx.font='700 10px "Orbitron",Consolas,monospace';
+  ctx.fillStyle='#8ef8ff';ctx.fillText('PWR',14,77);
+  for(let i=0;i<4;i++){
+    ctx.fillStyle=i<power?(power>=4?'#6fffa8':'#5eeeff'):'rgba(120,180,255,.18)';
+    ctx.fillRect(46+i*14,79,11,6);
+  }
+  if(power>=4){
+    ctx.font='700 9px "Orbitron",sans-serif';ctx.fillStyle='#6fffa8';
+    ctx.fillText('MAX',105,78);
+  }
+  ctx.font='600 11px "Rajdhani",Consolas,monospace';
+  ctx.fillStyle=grazeFlash>0?'#ffffff':'#9ad8ff';
+  ctx.fillText('GRAZE '+grazeCount+(grazeChain>2?' ×'+grazeChain:''),14,90);
+
+  // 中央上：WAVE表示
+  ctx.font='800 15px "Orbitron",Consolas,monospace';
+  ctx.textAlign='center';ctx.fillStyle='#7effb2';
+  ctx.fillText(T('wave')+' '+String(wave).padStart(2,'0'),W/2,54);
+
+  // 右上：残機ミニ機体＆NOVAボムアイコン
+  for(let i=0;i<lives;i++){
+    const lx=W-18-i*18,ly=66;
+    ctx.fillStyle='#6ef4ff';
+    ctx.beginPath();ctx.moveTo(lx,ly-7);ctx.lineTo(lx+5.5,ly+5);ctx.lineTo(lx,ly+2);ctx.lineTo(lx-5.5,ly+5);ctx.closePath();ctx.fill();
+  }
+  for(let i=0;i<3;i++){
+    const bx=W-18-i*16,by=85;
+    ctx.strokeStyle='rgba(255,195,90,.55)';ctx.lineWidth=1.2;
+    ctx.fillStyle=i<bombs?'#ffbe48':'rgba(255,190,80,.1)';
+    ctx.beginPath();ctx.moveTo(bx,by-5);ctx.lineTo(bx+5,by);ctx.lineTo(bx,by+5);ctx.lineTo(bx-5,by);ctx.closePath();
+    ctx.fill();ctx.stroke();
+  }
+
+  // ボスHPバー（上部グラスモーフィックゲージ）
+  if(boss&&!boss.enter){
+    const bx=16,by=24,bw=W-168,bh=8;
+    ctx.fillStyle='rgba(8,14,34,.75)';ctx.fillRect(bx-2,by-2,bw+4,bh+4);
+    ctx.strokeStyle='rgba(255,160,220,.38)';ctx.lineWidth=1;ctx.strokeRect(bx-2,by-2,bw+4,bh+4);
+    const ratio=Math.max(0,boss.hp/boss.maxhp);
+    const hg=ctx.createLinearGradient(bx,0,bx+bw,0);
+    if(boss.phase===2){hg.addColorStop(0,'#ff2a55');hg.addColorStop(.6,'#ff8533');hg.addColorStop(1,'#ffe566');}
+    else{hg.addColorStop(0,'#9d4edd');hg.addColorStop(.5,'#ff5ca8');hg.addColorStop(1,'#7ef4ff');}
+    ctx.fillStyle=hg;ctx.fillRect(bx,by,bw*ratio,bh);
+    // フェーズ2境界マーカー
+    ctx.fillStyle='#ffffff';ctx.fillRect(bx+bw*.5-1,by-2,2,bh+4);
+    ctx.font='700 10px "Orbitron",Consolas,monospace';ctx.textAlign='left';
+    ctx.fillStyle=boss.phase===2?'#ff8ea8':'#ffd6f5';
+    ctx.fillText(boss.name+(boss.phase===2?' // OVERDRIVE':' // '+boss.sub),bx,10);
+  }
+
+  // ウェーブ開始・クリアバナー
+  if(banner.t>0){
+    const p=banner.t/banner.max;
+    const a=p>.82?(1-p)/.18:(p<.22?p/.22:1);
+    ctx.save();ctx.globalAlpha=Math.max(0,Math.min(1,a));
+    const cy=H*.27;
+    const bg=ctx.createLinearGradient(0,cy,W,cy);
+    bg.addColorStop(0,'rgba(5,12,32,0)');bg.addColorStop(.2,'rgba(8,20,52,.78)');
+    bg.addColorStop(.8,'rgba(8,20,52,.78)');bg.addColorStop(1,'rgba(5,12,32,0)');
+    ctx.fillStyle=bg;ctx.fillRect(0,cy-18,W,52);
+    ctx.fillStyle=banner.col;
+    ctx.fillRect(W*.15,cy-18,W*.7,1.5);ctx.fillRect(W*.15,cy+33,W*.7,1.5);
+    centerText(banner.txt,cy-8,20,'#ffffff','800');
+    if(banner.sub)centerText(banner.sub,cy+16,11,banner.col,'700');
+    ctx.restore();
+  }
+}
+
+function centerText(txt,y,px,color,weight){
+  ctx.textBaseline='top';ctx.textAlign='center';
+  ctx.font=(weight||'700')+' '+px+'px "Orbitron","Rajdhani","Segoe UI","Hiragino Sans",sans-serif';
+  ctx.fillStyle=color;ctx.fillText(txt,W/2,y);
+}
+
+function applyBloomAndFX(){
+  // 1/3解像度オフスクリーンを用いたソフトネオン・ブルーム合成（暗部を締めてネオンのみ発光）
+  bCtx.clearRect(0,0,BW,BH);
+  if(supportsFilter)bCtx.filter='blur(4px) contrast(1.28) brightness(1.08)';
+  bCtx.drawImage(canvas,0,0,BW,BH);
+  if(supportsFilter)bCtx.filter='none';
+
+  ctx.save();
+  ctx.globalCompositeOperation='lighter';
+  ctx.globalAlpha=.34+audioBass*.08;
+  ctx.drawImage(bCanvas,0,0,W,H);
+
+  // 被弾・爆発時の瞬間RGB色収差グリッチ演出
+  if(aberration>.4){
+    const off=aberration*.55;
+    ctx.globalAlpha=Math.min(.28,aberration*.028);
+    ctx.drawImage(bCanvas,-off,0,W,H);
+    ctx.drawImage(bCanvas,off,1.5,W,H);
+  }
+  ctx.restore();
+
+  // 残りライフ1のピンチ警告ビネット
+  if(state==='play'&&lives===1){
+    const pulse=.12+Math.sin(Date.now()*.007)*.06;
+    const vg=ctx.createRadialGradient(W/2,H/2,W*.32,W/2,H/2,H*.62);
+    vg.addColorStop(0,'rgba(0,0,0,0)');
+    vg.addColorStop(1,`rgba(255,25,65,${pulse})`);
+    ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
+  }
+}
+
+function drawTitleScreen(){
+  titleT++;
+  const cx=W/2;
+
+  // 背面の回転アストラル・エンブレム
+  ctx.save();ctx.translate(cx,H*.245);
+  ctx.rotate(titleT*.005);
+  ctx.strokeStyle='rgba(95,215,255,.22)';ctx.lineWidth=1.4;
+  ctx.beginPath();ctx.arc(0,0,108+audioBass*12,0,6.283);ctx.stroke();
+  ctx.setLineDash([10,8]);
+  ctx.beginPath();ctx.arc(0,0,126,0,6.283);ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  // タイトルフレーム（サイバーコーナー装飾付き）
+  const fx=cx-182,fy=H*.145,fw=364,fh=190;
+  const fg=ctx.createLinearGradient(0,fy,0,fy+fh);
+  fg.addColorStop(0,'rgba(12,24,58,.68)');fg.addColorStop(1,'rgba(8,12,34,.78)');
+  ctx.fillStyle=fg;ctx.fillRect(fx,fy,fw,fh);
+  ctx.strokeStyle='rgba(110,210,255,.38)';ctx.lineWidth=1.2;ctx.strokeRect(fx,fy,fw,fh);
+  // 四隅のネオンブラケット
+  ctx.strokeStyle='#7ef4ff';ctx.lineWidth=2.5;
+  const cl=16;
+  [[fx,fy,1,1],[fx+fw,fy,-1,1],[fx,fy+fh,1,-1],[fx+fw,fy+fh,-1,-1]].forEach(([bx,by,dx,dy])=>{
+    ctx.beginPath();ctx.moveTo(bx,by+dy*cl);ctx.lineTo(bx,by);ctx.lineTo(bx+dx*cl,by);ctx.stroke();
+  });
+
+  // メタリックネオン・ロゴタイポグラフィ
+  ctx.save();
+  ctx.textBaseline='top';ctx.textAlign='center';
+  ctx.shadowColor='#38bdf8';ctx.shadowBlur=22;
+  const g1=ctx.createLinearGradient(0,fy+24,0,fy+80);
+  g1.addColorStop(0,'#ffffff');g1.addColorStop(.55,'#7ef4ff');g1.addColorStop(1,'#3898ff');
+  ctx.font='900 52px "Orbitron","Segoe UI",sans-serif';
+  ctx.fillStyle=g1;ctx.fillText('ASTRAL',cx,fy+24);
+
+  ctx.shadowColor='#f43f8e';ctx.shadowBlur=22;
+  const g2=ctx.createLinearGradient(0,fy+82,0,fy+122);
+  g2.addColorStop(0,'#fff0f7');g2.addColorStop(.5,'#ff70b8');g2.addColorStop(1,'#c048ff');
+  ctx.font='800 34px "Orbitron","Segoe UI",sans-serif';
+  ctx.fillStyle=g2;ctx.fillText('DESTROYER',cx,fy+82);
+  ctx.restore();
+
+  ctx.strokeStyle='rgba(130,220,255,.32)';ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(cx-130,fy+134);ctx.lineTo(cx+130,fy+134);ctx.stroke();
+  centerText('HYPER NEON  ·  BULLET HELL',fy+148,11,'#9fd8ff','700');
+
+  // デモ機体ショーケース飛行
+  const demoX=cx+Math.sin(titleT*.03)*48,demoY=H*.445+Math.cos(titleT*.045)*4;
+  drawShip(demoX,demoY,false,Math.cos(titleT*.03)*.45);
+
+  centerText(T('tag'),H*.515,17,'#e5f3ff','700');
+  const best=highScores[0]?highScores[0].s:0;
+  centerText(T('best')+'   '+best.toLocaleString(),H*.568,16,'#ffe46b','800');
+
+  // 操作ガイドパネル
+  ctx.fillStyle='rgba(10,18,44,.62)';
+  ctx.strokeStyle='rgba(110,190,255,.22)';ctx.lineWidth=1;
+  ctx.fillRect(cx-182,H*.62,364,96);ctx.strokeRect(cx-182,H*.62,364,96);
+  for(let i=0;i<3;i++)centerText(T('how')[i],H*.636+i*27,13.5,'#b8d4ee','600');
+
+  // 滑らかに呼吸するスタートプロンプト
+  const pulse=.55+.45*Math.sin(titleT*.09);
+  ctx.save();ctx.globalAlpha=pulse;
+  ctx.shadowColor='#7ef4ff';ctx.shadowBlur=14;
+  centerText(T('start'),H*.805,20,'#ffffff','800');
+  ctx.restore();
+
+  ctx.globalAlpha=.55;
+  centerText('1P ARCADE  ·  60FPS SYNTHWAVE ENGINE',H*.91,10.5,'#8eb2d8','600');
+  ctx.globalAlpha=1;
+}
+
+function draw(){
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.textBaseline='top';
+  const f=state==='paused'?0:1;
+  drawBg(f);
+
+  if(state==='title'){
+    drawTitleScreen();
+    applyBloomAndFX();
+    return;
+  }
+
+  // ゲーム本編描画
+  ctx.save();
+  if(shake>0)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+
+  // アイテム（回転クリスタルカプセル）
+  for(const it of items){
+    const isP=it.k==='P';
+    const col=isP?'#4eff9b':'#ffbe44';
+    ctx.save();ctx.translate(it.x,it.y);
+    ctx.strokeStyle=col;ctx.lineWidth=1.5;
+    ctx.save();ctx.rotate((it.t||0)*.06);
+    ctx.strokeRect(-11,-11,22,22);
+    ctx.restore();
+    ctx.fillStyle=col;ctx.fillRect(-8.5,-8.5,17,17);
+    ctx.strokeStyle='#fff';ctx.lineWidth=1.1;ctx.strokeRect(-8.5,-8.5,17,17);
+    ctx.fillStyle='#041e12';ctx.font='900 12px "Orbitron",monospace';
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText(it.k,0,1);
+    ctx.restore();
+  }
+  ctx.textBaseline='top';
+
+  for(const e of enemies)drawEnemy(e);
+  if(boss)drawBoss(boss);
+
+  // 加算合成レイヤ（自機弾・機体・敵弾・衝撃波・稲妻・パーティクル）
+  ctx.save();
+  ctx.globalCompositeOperation='lighter';
+
+  for(const b of pB){
+    ctx.save();ctx.translate(b.x,b.y);if(b.ang)ctx.rotate(b.ang);
+    ctx.drawImage(pShotSprites[b.kind||0],-11,-20,22,40);
+    ctx.restore();
+  }
+
+  drawShip(player.x,player.y,player.invuln>0,null);
+
+  for(const b of eB){
+    const pulse=1+Math.sin(b.t*.25)*.07;
+    const s=b.r*4.6*pulse;
+    const sp=bulletSprite(b.color,b.shape);
+    if(b.shape==='needle'){
+      ctx.save();ctx.translate(b.x,b.y);ctx.rotate(Math.atan2(b.vy,b.vx));
+      ctx.drawImage(sp,-s*.6,-s*.5,s*1.2,s);
+      ctx.restore();
+    }else if(b.shape==='gem'){
+      ctx.save();ctx.translate(b.x,b.y);ctx.rotate(b.t*.08);
+      ctx.drawImage(sp,-s/2,-s/2,s,s);
+      ctx.restore();
+    }else{
+      ctx.drawImage(sp,b.x-s/2,b.y-s/2,s,s);
+    }
+  }
+
+  // 衝撃波リング
+  for(const rg of rings){
+    const k=1-rg.t/rg.max,rad=rg.r+(rg.maxR-rg.r)*(1-Math.pow(1-k,2.2));
+    ctx.globalAlpha=Math.max(0,rg.t/rg.max);
+    ctx.strokeStyle=rg.c;ctx.lineWidth=Math.max(.5,rg.w*(1-k));
+    ctx.beginPath();ctx.arc(rg.x,rg.y,rad,0,6.283);ctx.stroke();
+  }
+
+  // NOVAボム時のプラズマ稲妻
+  for(const bl of bolts){
+    ctx.globalAlpha=Math.max(0,bl.t/bl.max);
+    ctx.strokeStyle=bl.c;ctx.lineWidth=2.4*(bl.t/bl.max);
+    ctx.beginPath();
+    bl.pts.forEach((pt,idx)=>idx===0?ctx.moveTo(pt.x,pt.y):ctx.lineTo(pt.x,pt.y));
+    ctx.stroke();
+  }
+
+  // パーティクル＆破片シャード
+  for(const p of parts){
+    ctx.globalAlpha=Math.max(0,p.t/p.max);
+    if(p.line){
+      ctx.strokeStyle=p.c;ctx.lineWidth=p.r;
+      ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x-p.vx*2.5,p.y-p.vy*2.5);ctx.stroke();
+    }else if(p.shard){
+      ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.t*.25);
+      ctx.fillStyle=p.c;ctx.fillRect(-p.r,-p.r*.6,p.r*2,p.r*1.2);
+      ctx.restore();
+    }else{
+      ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,6.283);ctx.fill();
+    }
+  }
+  ctx.restore();
+  ctx.globalAlpha=1;
+
+  // スコアポップ
+  ctx.textAlign='center';
+  for(const p of pops){
+    ctx.font=(p.big?'800 20px':'700 13px')+' "Orbitron",monospace';
+    ctx.globalAlpha=Math.min(1,p.t/20);ctx.fillStyle=p.c;
+    ctx.fillText(p.txt,p.x,p.y);
+  }
+  ctx.globalAlpha=1;
+  ctx.restore(); // shake解除
+
+  // ブルーム＆ポストエフェクト適用（UIの前にかけることで文字をシャープに保つ）
+  applyBloomAndFX();
+
+  if(bombFlash>0){
+    ctx.fillStyle='rgba(255,248,225,'+bombFlash*.56+')';
+    ctx.fillRect(0,0,W,H);
+  }
+  drawHUD();
+
+  // アーケード風 BOSS WARNING 帯演出（斜めハザードストライプ付き）
+  if(waveState==='warn'){
+    const now=Date.now();
+    const blink=Math.floor(now/150)%2;
+    const wy=H*.30,wh=72;
+    ctx.save();
+    ctx.fillStyle='rgba(45,4,14,.84)';ctx.fillRect(0,wy,W,wh);
+    ctx.fillStyle=blink?'rgba(255,45,75,.9)':'rgba(255,45,75,.45)';
+    ctx.fillRect(0,wy,W,3);ctx.fillRect(0,wy+wh-3,W,3);
+    // スクロールするハザード帯
+    ctx.beginPath();ctx.rect(0,wy,W,wh);ctx.clip();
+    const sOff=(now*.12)%28;
+    ctx.fillStyle='rgba(255,55,80,.28)';
+    for(let sx=-40+sOff;sx<W+40;sx+=28){
+      ctx.beginPath();
+      ctx.moveTo(sx,wy+3);ctx.lineTo(sx+12,wy+3);ctx.lineTo(sx+4,wy+11);ctx.lineTo(sx-8,wy+11);ctx.closePath();ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(sx,wy+wh-11);ctx.lineTo(sx+12,wy+wh-11);ctx.lineTo(sx+4,wy+wh-3);ctx.lineTo(sx-8,wy+wh-3);ctx.closePath();ctx.fill();
+    }
+    if(blink){
+      ctx.shadowColor='#ff2a4b';ctx.shadowBlur=16;
+      centerText(T('boss'),wy+26,17,'#ffffff','800');
+    }else{
+      centerText(T('boss'),wy+26,17,'#ff8ca0','800');
+    }
+    ctx.restore();
+  }
+
+  if(state==='paused'){
+    ctx.fillStyle='rgba(3,5,18,.72)';ctx.fillRect(0,0,W,H);
+    ctx.strokeStyle='rgba(120,215,255,.4)';ctx.strokeRect(W*.5-155,H*.5-32,310,64);
+    centerText(T('paused'),H/2-10,18,'#ffffff','700');
+  }
+
+  if(state==='gameover'){
+    overT++;
+    ctx.fillStyle='rgba(3,4,16,.80)';ctx.fillRect(0,0,W,H);
+    ctx.save();ctx.shadowColor='#ff3860';ctx.shadowBlur=20;
+    centerText(T('over'),H*.18,38,'#ff5570','900');
+    ctx.restore();
+    if(isRecord&&Math.floor(overT/18)%2){
+      ctx.save();ctx.shadowColor='#ffe555';ctx.shadowBlur=14;
+      centerText(T('record'),H*.255,22,'#ffe866','800');
+      ctx.restore();
+    }
+    centerText(T('score')+'   '+score.toLocaleString(),H*.325,23,'#ffffff','800');
+
+    // ランキングパネル
+    ctx.fillStyle='rgba(10,18,44,.72)';
+    ctx.strokeStyle='rgba(120,205,255,.28)';ctx.lineWidth=1;
+    ctx.fillRect(W*.5-170,H*.40,340,210);ctx.strokeRect(W*.5-170,H*.40,340,210);
+    centerText(T('scores'),H*.42,15,'#7effb2','800');
+    ctx.font='700 15px "Orbitron",Consolas,monospace';
+    highScores.forEach((h,i)=>{
+      const hi=(h.s===score&&score>0);
+      ctx.fillStyle=hi?'#ffe866':'#cfe4ff';
+      ctx.textAlign='left';ctx.fillText('#'+(i+1),W*.5-142,H*.468+i*30);
+      ctx.textAlign='right';ctx.fillText(h.s.toLocaleString(),W*.5+22,H*.468+i*30);
+      ctx.font='600 13px "Rajdhani",Consolas,monospace';
+      ctx.fillStyle=hi?'#ffd875':'#8aa8cc';
+      ctx.fillText(h.d,W*.5+142,H*.47+i*30);
+      ctx.font='700 15px "Orbitron",Consolas,monospace';
+    });
+    if(overT>60){
+      const pulse=.5+.5*Math.sin(overT*.1);
+      ctx.save();ctx.globalAlpha=pulse;
+      centerText(T('retry'),H*.81,18,'#ffffff','800');
+      ctx.restore();
+    }
+  }
+}
+
+/* ================== メインループ ================== */
+let lastT=0,shownBombs=-1;
+const bombBtn=document.getElementById('bombBtn'),bombCount=document.getElementById('bombCount');
+const btnSound=document.getElementById('btnSound'),btnLang=document.getElementById('btnLang'),btnPause=document.getElementById('btnPause');
+
+function frame(t){
+  requestAnimationFrame(frame);
+  const dt=Math.min(33,t-lastT||16),f=dt/16.667;lastT=t;
+  pollGamepad();
+  musicTick();
+  if(state==='play')update(f);
+  draw();
+  bombBtn.style.display=state==='play'?'flex':'none';
+  if(shownBombs!==bombs){
+    bombCount.textContent=bombs;shownBombs=bombs;
+    bombBtn.classList.toggle('empty',bombs<=0);
+  }
+}
+requestAnimationFrame(frame);
+
+/* ================== 入力イベント ================== */
+function pollGamepad(){
+  const pads=navigator.getGamepads?navigator.getGamepads():[];
+  let pad=null;
+  for(let i=0;i<pads.length;i++){
+    if(pads[i]&&pads[i].connected){pad=pads[i];break;}
+  }
+  gamepadMoveX=0;gamepadMoveY=0;
+  const pressed=[];
+  if(pad){
+    const deadzone=.18;
+    const axis=v=>Math.abs(v)<deadzone?0:Math.sign(v)*(Math.abs(v)-deadzone)/(1-deadzone);
+    gamepadMoveX=axis(pad.axes[0]||0);
+    gamepadMoveY=axis(pad.axes[1]||0);
+    if(pad.mapping==='standard'){
+      const down=i=>!!(pad.buttons[i]&&pad.buttons[i].pressed);
+      gamepadMoveX+=Number(down(15))-Number(down(14));
+      gamepadMoveY+=Number(down(13))-Number(down(12));
+      for(let i=0;i<pad.buttons.length;i++)pressed[i]=down(i);
+    }
+  }
+  const justPressed=i=>pressed[i]&&!gamepadButtons[i];
+  const confirmPressed=justPressed(0),startPressed=justPressed(9);
+  if(state==='title'||state==='gameover'){
+    if(confirmPressed||startPressed){
+      if(state==='title'||overT>60)startGame();
+    }
+  }else{
+    if(startPressed&&(state==='play'||state==='paused')){
+      state=state==='play'?'paused':'play';syncAudioState();syncUI();
+    }else if(confirmPressed&&state==='paused'){
+      state='play';syncAudioState();syncUI();
+    }
+    if(justPressed(1)&&state==='play')useBomb();
+  }
+  gamepadButtons=pressed;
+}
+
+function xy(e){const r=canvas.getBoundingClientRect();return[(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H];}
+let drag={on:false,lx:0,ly:0};
+canvas.addEventListener('pointerdown',e=>{
+  initAudio();
+  if(state==='title'){startGame();return;}
+  if(state==='gameover'){if(overT>60)startGame();return;}
+  if(state==='paused'){state='play';syncAudioState();syncUI();return;}
+  const[x,y]=xy(e);drag.on=true;drag.lx=x;drag.ly=y;
+  try{canvas.setPointerCapture(e.pointerId);}catch(_){}
+});
+canvas.addEventListener('pointermove',e=>{
+  const[x,y]=xy(e);
+  if(state!=='play')return;
+  if(e.pointerType==='mouse'&&!drag.on){player.tx=x;player.ty=y;}
+  else if(drag.on){
+    player.tx+=(x-drag.lx)*1.35;player.ty+=(y-drag.ly)*1.35;
+    drag.lx=x;drag.ly=y;
+  }
+});
+canvas.addEventListener('pointerup',()=>drag.on=false);
+canvas.addEventListener('pointercancel',()=>drag.on=false);
+bombBtn.addEventListener('pointerdown',e=>{e.stopPropagation();initAudio();useBomb();});
+
+addEventListener('keydown',e=>{
+  keys[e.key]=true;initAudio();
+  if([' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))e.preventDefault();
+  if(e.key==='Enter'||e.key===' '){
+    if(state==='title')startGame();else if(state==='gameover'&&overT>60)startGame();
+  }
+  if(e.key==='x'||e.key==='X'||e.key==='b'||e.key==='B'||e.key==='Shift')useBomb();
+  if(e.key==='p'||e.key==='P'||e.key==='Escape'){
+    if(state==='play')state='paused';else if(state==='paused')state='play';
+    syncAudioState();syncUI();
+  }
+});
+addEventListener('keyup',e=>keys[e.key]=false);
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden&&state==='play'){state='paused';syncAudioState();syncUI();}
+});
+
+/* ================== UIボタン同期 ================== */
+function syncUI(){
+  const soundIcon=soundOn?'volume-2':'volume-x';
+  btnSound.innerHTML='<span class="icon-fallback" aria-hidden="true">'+(soundOn?'♪':'×')+'</span><i data-lucide="'+soundIcon+'" aria-hidden="true"></i>';
+  btnSound.setAttribute('aria-label',soundOn?T('soundOn'):T('soundOff'));
+  btnPause.innerHTML='<span class="icon-fallback" aria-hidden="true">'+(state==='paused'?'▶':'Ⅱ')+'</span><i data-lucide="'+(state==='paused'?'play':'pause')+'" aria-hidden="true"></i>';
+  btnPause.setAttribute('aria-label',state==='paused'?T('resumeBtn'):T('pauseBtn'));
+  btnLang.textContent=lang.toUpperCase();btnLang.setAttribute('aria-label',T('language'));
+  if(window.lucide){window.lucide.createIcons();document.body.classList.add('icons-ready');}
+}
+btnSound.addEventListener('click',()=>{
+  initAudio();soundOn=!soundOn;store.set('dm_sound',soundOn);syncAudioState();syncUI();
+});
+btnLang.addEventListener('click',()=>{
+  lang=LANGS[(LANGS.indexOf(lang)+1)%LANGS.length];store.set('dm_lang',lang);syncUI();
+});
+btnPause.addEventListener('click',()=>{
+  if(state==='play')state='paused';else if(state==='paused')state='play';
+  syncAudioState();syncUI();
+});
+window.addEventListener('load',syncUI,{once:true});
+syncUI();
+</script>
+</body>
+</html>
